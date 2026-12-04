@@ -158,12 +158,14 @@ export function wireSound(el) {
 
 const NOTE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M9 3v10.6A4 4 0 1 0 11 17V7h8V3z"/></svg>';
 
+const NOTE_OFF = '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M10 15.5V7l6-1.5v7" stroke-width="1.8"/><circle cx="8.5" cy="15.5" r="1.8" fill="currentColor" stroke="none"/><circle cx="14.5" cy="13.5" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="10"/><path d="M4.9 4.9l14.2 14.2"/></svg>';
+const NOTE_ON = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" aria-hidden="true"><path d="M9 3v10.6A4 4 0 1 0 11 17V7h8V3z"/></svg>';
+
 function musicHtml(m, preview) {
   if (!m || !m.url) return "";
   if (m.type === "youtube" && !youtubeId(m.url)) return "";
   const title = esc(m.title || "Background music");
-  return '<button type="button" class="bgm' + (preview ? " preview" : "") + '" aria-label="Play background music">'
-    + '<span class="bgm-ic">' + NOTE + '</span><span class="bgm-t">' + title + '</span><span class="bgm-pp">' + PLAY + "</span></button>";
+  return '<button type="button" class="bgm on' + (preview ? " preview" : "") + '" aria-label="Turn music off" title="' + title + '">' + NOTE_ON + "</button>";
 }
 
 export function pageBackground(theme) {
@@ -189,15 +191,19 @@ function loadYouTubeApi() {
   return ytApi;
 }
 
-/** Background music on the public page: starts on the first tap (phones block sound before that). */
+/** Background music: starts on its own (muted until the first tap, which phones require for sound). */
 export function wireMusic(el, m) {
-  const pill = el.querySelector(".bgm");
-  if (!pill || !m || !m.url) return;
-  const pp = pill.querySelector(".bgm-pp");
-  let playing = false;
-  let userPaused = false;
-  const setUi = (on) => { playing = on; pp.innerHTML = on ? PAUSE : PLAY; pill.classList.toggle("on", on); pill.setAttribute("aria-label", on ? "Pause background music" : "Play background music"); };
-  let play, pause;
+  const btn = el.querySelector(".bgm");
+  if (!btn || !m || !m.url) return;
+  let on = true;          // what the button shows: music on or off
+  let unlocked = false;   // a tap has happened, so sound is allowed
+  let unlockAt = 0;
+  const show = () => {
+    btn.innerHTML = on ? NOTE_ON : NOTE_OFF;
+    btn.classList.toggle("on", on);
+    btn.setAttribute("aria-label", on ? "Turn music off" : "Turn music on");
+  };
+  let start, stop, unmute;
   if (m.type === "youtube") {
     const id = youtubeId(m.url);
     const holder = document.createElement("div");
@@ -206,47 +212,64 @@ export function wireMusic(el, m) {
     holder.appendChild(inner);
     document.body.appendChild(holder);
     let player = null;
-    let wantPlay = false;
     loadYouTubeApi().then((YT) => {
       player = new YT.Player(inner, {
         videoId: id,
         width: 1, height: 1,
-        playerVars: { playsinline: 1, controls: 0, loop: 1, playlist: id, rel: 0 },
+        playerVars: { autoplay: 1, mute: 1, playsinline: 1, controls: 0, loop: 1, playlist: id, rel: 0 },
         events: {
-          onReady: () => { if (wantPlay) player.playVideo(); },
-          onStateChange: (e) => { if (e.data === 1) setUi(true); else if (e.data === 2 || e.data === 0) setUi(false); }
+          onReady: () => {
+            if (!on) return;
+            if (unlocked) player.unMute();
+            player.playVideo();
+          }
         }
       });
     });
-    play = () => { wantPlay = true; if (player && player.playVideo) player.playVideo(); };
-    pause = () => { wantPlay = false; if (player && player.pauseVideo) player.pauseVideo(); };
+    start = () => { if (player && player.playVideo) { if (unlocked) player.unMute(); player.playVideo(); } };
+    stop = () => { if (player && player.pauseVideo) player.pauseVideo(); };
+    unmute = () => { if (player && player.unMute) { player.unMute(); player.playVideo(); } };
   } else {
     const audio = new Audio(safeUrl(m.url));
     audio.loop = true;
     audio.preload = "auto";
-    audio.addEventListener("play", () => setUi(true));
-    audio.addEventListener("pause", () => setUi(false));
-    play = () => audio.play().catch(() => {});
-    pause = () => audio.pause();
+    audio.setAttribute("playsinline", "");
+    start = () => {
+      audio.muted = !unlocked;
+      audio.play().catch(() => { audio.muted = true; audio.play().catch(() => {}); });
+    };
+    stop = () => audio.pause();
+    unmute = () => { audio.muted = false; audio.play().catch(() => {}); };
+    // Try with sound first; if the browser blocks it, fall back to muted until the first tap.
+    audio.play().then(() => { unlocked = true; }).catch(() => { audio.muted = true; audio.play().catch(() => {}); });
   }
-  pill.addEventListener("click", (e) => {
-    e.stopPropagation();
-    if (playing) { userPaused = true; pause(); } else { userPaused = false; play(); }
-  });
-  play();
-  const firstTap = (e) => {
-    if (e.target && e.target.closest && e.target.closest(".bgm")) return;
+  show();
+  if (m.type === "youtube") start();
+  const firstTap = () => {
+    if (unlocked) return;
+    unlocked = true;
+    unlockAt = Date.now();
     document.removeEventListener("pointerdown", firstTap, true);
-    if (!playing && !userPaused) play();
+    document.removeEventListener("keydown", firstTap, true);
+    if (on) unmute();
   };
   document.addEventListener("pointerdown", firstTap, true);
+  document.addEventListener("keydown", firstTap, true);
+  btn.addEventListener("click", (e) => {
+    e.stopPropagation();
+    // The tap that unlocks sound on the button itself just turns the sound on.
+    if (Date.now() - unlockAt < 500 && on) return;
+    on = !on;
+    if (on) start(); else stop();
+    show();
+  });
 }
 
 export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
   el.style.background = pageBackground(p.theme);
-  el.style.paddingBottom = p.music && p.music.url ? "84px" : "";
+  el.style.paddingBottom = p.music && p.music.url ? "72px" : "";
   const name = p.displayName || p.username || "Your name";
   const initial = esc(name.trim().charAt(0).toUpperCase() || "?");
   const av = p.avatar && safeUrl(p.avatar)
