@@ -108,3 +108,9 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 .lh .ambi img,.lh .ambi canvas{position:absolute;left:50%;top:50%;width:140%;height:140%;object-fit:cover;transform:translate(-50%,-50%);filter:blur(48px) saturate(1.5) brightness(.75)}
 .lh .ambi::after{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,rgba(0,0,0,0) 30%,rgba(0,0,0,.45) 100%)}
 .lh.has-ambi .vid .snd{box-shadow:0 0 60px rgba(0,0,0,.35)}
+.lh .logo{display:block;width:18px;height:18px;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat}
+.lh .glyph{display:grid;place-items:center;width:18px;height:18px}
+.lh .glyph svg{width:18px;height:18px}
+.lh .links.icons{display:flex;flex-wrap:wrap;justify-content:center;gap:14px}
+.lh .lk.ic-only{width:58px;height:58px;min-height:0;padding:0;justify-content:center;border-radius:min(var(--p-radius),50%)}
+.lh .lk.ic-only .logo,.lh .lk.ic-only .glyph,.lh .lk.ic-only .glyph svg{width:26px;height:26px}

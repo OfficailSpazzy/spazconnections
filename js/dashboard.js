@@ -2,7 +2,7 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=17";
+} from "/js/lh.js?v=18";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -258,6 +258,7 @@ function lookHtml() {
     + color("bg", "Background", "#0f0f17") + color("text", "Text", "#ffffff") + color("btn", "Buttons", "#1e1e2e") + color("btnText", "Button text", "#ffffff")
     + "</div>"
     + '<label class="toggle">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
+    + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>";
 }
@@ -373,6 +374,9 @@ panel.addEventListener("input", (e) => {
   } else if (el.dataset.titlekey) {
     const key = el.dataset.titlekey;
     draft[key] = Object.assign({}, draft[key] || {}, { title: el.value });
+    touch();
+  } else if (el.id === "iconsOnly") {
+    draft.theme = Object.assign({}, draft.theme, { iconsOnly: el.checked });
     touch();
   } else if (el.id === "vidMatch") {
     draft.sound = Object.assign({}, draft.sound || {}, { matchBg: el.checked });

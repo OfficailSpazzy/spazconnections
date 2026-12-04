@@ -1,4 +1,4 @@
-import { renderPage, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=17";
+import { renderPage, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=18";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);

@@ -29,6 +29,19 @@ export const PLATFORMS = {
   link: { name: "Website", color: "#7C5CFF", base: "https://" }
 };
 
+// App logos come from Simple Icons (open-licensed brand icons), loaded from their CDN.
+const LOGO_CDN = "https://cdn.jsdelivr.net/npm/simple-icons@13.21.0/icons/";
+const LOGO_SLUG = { instagram: "instagram", tiktok: "tiktok", youtube: "youtube", x: "x", snapchat: "snapchat", twitch: "twitch", discord: "discord", spotify: "spotify", soundcloud: "soundcloud", facebook: "facebook", threads: "threads", reddit: "reddit", github: "github", linkedin: "linkedin", pinterest: "pinterest", steam: "steam", kick: "kick", roblox: "roblox", cashapp: "cashapp" };
+const GENERIC_ICON = {
+  email: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>',
+  link: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>'
+};
+export function logoHtml(type) {
+  const slug = LOGO_SLUG[type];
+  if (slug) return '<i class="logo" style="--logo:url(' + LOGO_CDN + slug + '.svg)"></i>';
+  return '<i class="glyph">' + (GENERIC_ICON[type] || GENERIC_ICON.link) + "</i>";
+}
+
 export const FONTS = {
   inter: { name: "Inter", css: "Inter,system-ui,sans-serif" },
   poppins: { name: "Poppins", css: "Poppins,system-ui,sans-serif" },
@@ -411,11 +424,15 @@ export function renderPage(el, p, { preview = false } = {}) {
     ? '<img class="av" src="' + esc(safeUrl(p.avatar)) + '" alt="' + esc(name) + '">'
     : '<div class="av" aria-hidden="true">' + initial + "</div>";
   const links = (p.links || []).filter((l) => l.on !== false && safeUrl(l.url));
+  const iconsOnly = !!(p.theme && p.theme.iconsOnly);
   const items = links.map((l) => {
     const pl = PLATFORMS[l.type] || PLATFORMS.link;
     const label = l.label || pl.name;
+    if (iconsOnly) {
+      return '<a class="lk ic-only" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
+    }
     return '<a class="lk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
-      + '<span class="ic" aria-hidden="true">' + esc(pl.name.charAt(0)) + "</span>"
+      + '<span class="ic" aria-hidden="true">' + logoHtml(l.type) + "</span>"
       + '<span class="tx">' + esc(label) + "</span></a>";
   }).join("");
   el.innerHTML = av
@@ -423,7 +440,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (p.username ? '<div class="handle">@' + esc(p.username) + "</div>" : "")
     + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
     + soundHtml(p.sound, preview)
-    + (items ? '<div class="links">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
+    + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
     + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
     + musicHtml(p.music, preview);
   applyBacklight(el, p.sound);
