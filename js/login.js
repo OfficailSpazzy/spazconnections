@@ -1,5 +1,10 @@
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
-import { signUp, signIn, verifyCode, mountCaptcha } from "/js/memberauth.js?v=5";
+import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha } from "/js/memberauth.js?v=6";
+import { accessToken } from "/js/wix/client.js";
+
+// Warm up: get the visitor token and the security-check script while the person types.
+accessToken().catch(() => {});
+preloadCaptcha();
 
 const params = new URLSearchParams(location.search);
 const rawReturn = params.get("returnTo") || "/dashboard.html";

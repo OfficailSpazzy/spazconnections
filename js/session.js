@@ -25,7 +25,10 @@ export function mountSession(el, { dashboardLink = true } = {}) {
       + '<button class="link" type="button" data-logout>Log out</button>';
   }
   el.addEventListener("click", (e) => {
-    if (e.target.closest("[data-logout]")) logout("/index.html").catch(() => {});
+    if (e.target.closest("[data-logout]")) {
+      try { localStorage.removeItem("sc_dash"); } catch {}
+      logout("/index.html").catch(() => {});
+    }
   });
   subscribeMember(render);
   render(getMemberState());

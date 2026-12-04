@@ -4,6 +4,7 @@ import {
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
 } from "/js/lh.js";
 import { mountSession } from "/js/session.js";
+import { loggedInHint } from "/js/wix/auth.js";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -19,12 +20,31 @@ let tab = "profile";
 let dirty = false;
 let started = false;
 
+// Show the last saved copy of your page instantly, then refresh it from Wix in the background.
+const CACHE = "sc_dash";
+function readCache() { try { return JSON.parse(localStorage.getItem(CACHE) || "null"); } catch { return null; } }
+function writeCache() { try { localStorage.setItem(CACHE, JSON.stringify({ memberId: member ? member.id : (cached && cached.memberId), profile: saved })); } catch {} }
+function dropCache() { try { localStorage.removeItem(CACHE); } catch {} }
+const cached = loggedInHint() ? readCache() : null;
+if (cached && cached.profile) show(cached.profile);
+
+function show(p) {
+  saved = p;
+  draft = clone(p);
+  $("gate").hidden = true;
+  $("app").hidden = false;
+  updateUrl();
+  renderPanel();
+  touch(false);
+}
+
 subscribeMember(onMember);
 onMember(getMemberState());
 
 function onMember(s) {
   if (s.loading || started) return;
   if (!s.loggedIn) {
+    dropCache();
     location.replace("/login.html?returnTo=/dashboard.html");
     return;
   }
@@ -36,7 +56,13 @@ function onMember(s) {
 }
 
 async function start() {
+  const warm = cached && cached.memberId === member.id;
   let p = await profileByOwner(member.id);
+  if (warm && p) {
+    if (!dirty) show(p);
+    writeCache();
+    return;
+  }
   if (!p) {
     let claim = "";
     try { claim = sessionStorage.getItem("claim") || ""; } catch {}
@@ -55,13 +81,8 @@ async function start() {
     try { sessionStorage.removeItem("claim"); } catch {}
     toast("Your page is ready!");
   }
-  saved = p;
-  draft = clone(p);
-  $("gate").hidden = true;
-  $("app").hidden = false;
-  updateUrl();
-  renderPanel();
-  touch(false);
+  show(p);
+  writeCache();
 }
 
 function updateUrl() {
@@ -245,6 +266,7 @@ saveBtn.addEventListener("click", async () => {
     draft.links = draft.links.filter((l) => l.url && l.url !== (PLATFORMS[l.type] || {}).base).map((l) => Object.assign({}, l, { url: safeUrl(l.url) }));
     saved = await saveProfile(draft);
     draft = clone(saved);
+    writeCache();
     updateUrl();
     renderPanel();
     touch();

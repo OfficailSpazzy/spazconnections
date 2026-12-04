@@ -24,6 +24,10 @@ function loadRecaptcha() {
   return scriptPromise;
 }
 
+export function preloadCaptcha() {
+  loadRecaptcha().catch(() => {});
+}
+
 /** Renders the "I'm not a robot" box into `el`. Returns { token(), reset() }. */
 export async function mountCaptcha(el) {
   const g = await loadRecaptcha();
@@ -102,6 +106,7 @@ async function finish(raw) {
     pendingStateToken = null;
     if (!raw.sessionToken) return fail("Wix didn't return a session. Try again.");
     setTokens(await tokensForSession(raw.sessionToken));
+    try { localStorage.removeItem("sc_dash"); } catch {}
     return { state: "SUCCESS" };
   }
   if (raw?.stateToken) pendingStateToken = raw.stateToken;
