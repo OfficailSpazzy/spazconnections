@@ -1,5 +1,5 @@
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
-import { startWixLogin } from "/js/wixlogin.js";
+import { startWixLogin } from "/js/wixlogin.js?v=4";
 
 const params = new URLSearchParams(location.search);
 const rawReturn = params.get("returnTo") || "/dashboard.html";
