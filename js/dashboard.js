@@ -1,8 +1,8 @@
-import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
+import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=9";
+} from "/js/lh.js?v=10";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound } from "/js/upload.js?v=9";
@@ -17,7 +17,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 let member = null;
 let saved = null;
 let draft = null;
-let tab = "profile";
+let tab = "links";
 let dirty = false;
 let started = false;
 
@@ -62,16 +62,22 @@ async function start() {
   if (warm && p) {
     if (!dirty) show(p);
     writeCache();
+    if (!p.usernameChosen) promptUsername();
     return;
   }
   if (!p) {
     let claim = "";
-    try { claim = sessionStorage.getItem("claim") || ""; } catch {}
-    const base = (claim || member.nickname || (member.loginEmail || "").split("@")[0] || "user").toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 20);
-    let name = base.length >= 3 ? base : base + "user";
-    if (RESERVED.has(name) || !(await usernameFree(name))) name = (name.slice(0, 18) + Math.floor(Math.random() * 9000 + 1000));
+    try { claim = localStorage.getItem("sc_claim") || sessionStorage.getItem("claim") || ""; } catch {}
+    claim = claim.toLowerCase();
+    const okClaim = USERNAME_RE.test(claim) && !RESERVED.has(claim) && (await usernameFree(claim));
+    let name = okClaim ? claim : "";
+    if (!name) {
+      const base = (member.nickname || (member.loginEmail || "").split("@")[0] || "user").toLowerCase().replace(/[^a-z0-9_.-]/g, "").slice(0, 18);
+      name = (base.length >= 3 ? base : base + "user") + Math.floor(Math.random() * 9000 + 1000);
+    }
     p = {
       username: name,
+      usernameChosen: okClaim,
       displayName: member.displayName || name,
       bio: "",
       avatar: member.photoUrl || "",
@@ -79,11 +85,12 @@ async function start() {
       theme: clone(DEFAULT_THEME)
     };
     p = await saveProfile(p);
-    try { sessionStorage.removeItem("claim"); } catch {}
+    try { localStorage.removeItem("sc_claim"); sessionStorage.removeItem("claim"); } catch {}
     toast("Your page is ready!");
   }
   show(p);
   writeCache();
+  if (!p.usernameChosen) promptUsername();
 }
 
 function updateUrl() {
@@ -114,7 +121,8 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 
 function renderPanel() {
   const panel = $("panel");
-  if (tab === "profile") panel.innerHTML = profileHtml();
+  if (tab === "settings") panel.innerHTML = settingsHtml();
+  else if (tab === "sound") panel.innerHTML = soundSection("sound") + soundSection("music");
   else if (tab === "links") panel.innerHTML = linksHtml();
   else panel.innerHTML = lookHtml();
 }
@@ -164,16 +172,21 @@ function soundSection(key) {
   return '<div class="card" style="margin-top:16px">' + head + '<div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + title + "</div>";
 }
 
-function profileHtml() {
-  return '<div class="card">'
+function settingsHtml() {
+  return '<div class="card"><p class="sec">Profile</p>'
     + '<div class="field"><label>Profile picture</label><div class="av-row">' + avatarPreview()
-    + '<div class="av-actions"><label class="btn sm" for="avFile">Upload photo</label><input id="avFile" type="file" accept="image/*" hidden>'
+    + '<div class="av-actions"><label class="btn sm" for="avFile">Change picture</label><input id="avFile" type="file" accept="image/*" hidden>'
     + (draft.avatar ? '<button class="btn sm ghost" type="button" id="avRemove">Remove</button>' : "")
     + '<span class="hint" id="avStatus">JPG, PNG or GIF</span></div></div></div>'
-    + '<div class="field"><label for="f-username">Username</label><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
+    + '<div class="field"><label for="f-username">Username</label><div class="at-inp"><span>@</span><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"></div><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
     + '<div class="field"><label for="f-displayName">Display name</label><input class="inp" id="f-displayName" data-k="displayName" maxlength="40" value="' + esc(draft.displayName) + '"></div>'
     + '<div class="field" style="margin-bottom:0"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
-    + "</div>" + soundSection("sound") + soundSection("music");
+    + "</div>"
+    + '<div class="card" style="margin-top:16px"><p class="sec">Account</p>'
+    + '<div class="acct-row"><span class="hint">Signed in as</span><b>' + esc((member && member.loginEmail) || "your account") + "</b></div>"
+    + '<div class="acct-row"><span class="hint">Your link</span><a href="' + esc(pageUrl(saved.username)) + '" target="_blank" rel="noopener">' + esc(pageUrl(saved.username).replace(/^https?:\/\//, "")) + "</a></div>"
+    + '<button class="btn ghost" type="button" id="logoutBtn" style="margin-top:8px">Log out</button>'
+    + "</div>";
 }
 
 function linksHtml() {
@@ -340,6 +353,11 @@ panel.addEventListener("input", (e) => {
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.id === "logoutBtn") {
+    try { localStorage.removeItem("sc_dash"); } catch {}
+    logout("/index.html").catch(() => {});
+    return;
+  }
   if (b.id === "avRemove") draft.avatar = "";
   else if (b.id === "coverRemove") draft.sound = Object.assign({}, draft.sound, { cover: "" });
   else if (b.id === "bgRemove") draft.theme = Object.assign({}, draft.theme, { bgImage: "" });
@@ -356,8 +374,8 @@ const saveBtn = $("saveBtn");
 saveBtn.addEventListener("click", async () => {
   const name = (draft.username || "").toLowerCase();
   if (!USERNAME_RE.test(name) || RESERVED.has(name)) {
-    tab = "profile";
-    document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === "profile")));
+    tab = "settings";
+    document.querySelectorAll("[data-tab]").forEach((x) => x.setAttribute("aria-selected", String(x.dataset.tab === "settings")));
     renderPanel();
     toast("Pick a username: 3–24 letters, numbers, . _ or -");
     return;
@@ -378,6 +396,7 @@ saveBtn.addEventListener("click", async () => {
   try {
     if (name !== saved.username && !(await usernameFree(name, saved._id))) throw new Error("That username is taken.");
     draft.username = name;
+    if (name !== saved.username) draft.usernameChosen = true;
     draft.links = draft.links.filter((l) => l.url && l.url !== (PLATFORMS[l.type] || {}).base).map((l) => Object.assign({}, l, { url: safeUrl(l.url) }));
     saved = await saveProfile(draft);
     draft = clone(saved);
@@ -402,3 +421,54 @@ $("discardBtn").addEventListener("click", () => {
 window.addEventListener("beforeunload", (e) => {
   if (dirty) { e.preventDefault(); e.returnValue = ""; }
 });
+
+// Pick-your-@ pop-up for accounts that never chose a username.
+function promptUsername() {
+  const m = $("uModal");
+  if (!m || !m.hidden) return;
+  const inp = $("uInput"), hint = $("uHint"), go = $("uSave");
+  inp.value = saved.username;
+  $("uKeep").textContent = "Keep @" + saved.username;
+  m.hidden = false;
+  let timer = null;
+  let okName = saved.username;
+  const check = () => {
+    const v = inp.value.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+    if (v !== inp.value) inp.value = v;
+    okName = null;
+    go.disabled = true;
+    if (!USERNAME_RE.test(v)) { hint.className = "hint"; hint.textContent = "3–24 letters, numbers, . _ or -"; return; }
+    if (RESERVED.has(v)) { hint.className = "hint bad-t"; hint.textContent = "That name is reserved."; return; }
+    hint.className = "hint"; hint.textContent = "Checking…";
+    clearTimeout(timer);
+    timer = setTimeout(async () => {
+      const free = await usernameFree(v, saved._id).catch(() => false);
+      if (inp.value !== v) return;
+      if (free) { okName = v; go.disabled = false; hint.className = "hint ok-t"; hint.textContent = "@" + v + " is available"; }
+      else { hint.className = "hint bad-t"; hint.textContent = "@" + v + " is taken"; }
+    }, 350);
+  };
+  inp.oninput = check;
+  check();
+  const finish = async (name) => {
+    go.disabled = true;
+    $("uKeep").disabled = true;
+    hint.className = "hint"; hint.textContent = "Saving…";
+    try {
+      saved = await saveProfile(Object.assign({}, saved, { username: name, usernameChosen: true }));
+      draft = dirty ? Object.assign(clone(draft), { username: saved.username, usernameChosen: true }) : clone(saved);
+      writeCache();
+      updateUrl();
+      renderPanel();
+      touch();
+      m.hidden = true;
+      toast("You're @" + saved.username);
+    } catch (e) {
+      hint.className = "hint bad-t"; hint.textContent = e.message || "Couldn't save. Try again.";
+      go.disabled = false;
+    }
+    $("uKeep").disabled = false;
+  };
+  go.onclick = () => { if (okName) finish(okName); };
+  $("uKeep").onclick = () => finish(saved.username);
+}

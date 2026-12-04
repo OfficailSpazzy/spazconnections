@@ -1,6 +1,7 @@
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
 import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha, setReturnTo } from "/js/memberauth.js?v=7";
 import { accessToken } from "/js/wix/client.js";
+import { profileByUsername, USERNAME_RE, RESERVED } from "/js/lh.js?v=10";
 
 // Warm up: get the visitor token and the security-check script while the person types.
 accessToken().catch(() => {});
@@ -36,6 +37,7 @@ function setMode(m) {
   $("tabIn").setAttribute("aria-selected", String(!up));
   $("tabUp").setAttribute("aria-selected", String(up));
   $("names").hidden = !up;
+  $("uField").hidden = !up;
   $("title").textContent = up ? "Create your page" : "Welcome back";
   $("sub").textContent = up ? "Free forever. Takes a minute." : "Log in to edit your page.";
   $("submit").textContent = up ? "Create account" : "Log in";
@@ -44,6 +46,30 @@ function setMode(m) {
   if (up) showCaptcha();
   else if (!captcha) capEl.hidden = true;
 }
+// Username: live availability check while typing.
+const uInp = $("uname"), uHint = $("uHint");
+let uOk = "", uTimer = null;
+try { const c = sessionStorage.getItem("claim"); if (c) uInp.value = c; } catch {}
+function checkName() {
+  const v = uInp.value.toLowerCase().replace(/[^a-z0-9_.-]/g, "");
+  if (v !== uInp.value) uInp.value = v;
+  uOk = "";
+  clearTimeout(uTimer);
+  if (!v) { uHint.className = "hint"; uHint.textContent = "This is your @ and your page link."; return; }
+  if (!USERNAME_RE.test(v)) { uHint.className = "hint"; uHint.textContent = "3–24 letters, numbers, . _ or -"; return; }
+  if (RESERVED.has(v)) { uHint.className = "hint bad-t"; uHint.textContent = "That name is reserved."; return; }
+  uHint.className = "hint"; uHint.textContent = "Checking…";
+  uTimer = setTimeout(async () => {
+    let taken = false;
+    try { taken = !!(await profileByUsername(v)); } catch {}
+    if (uInp.value !== v) return;
+    if (taken) { uHint.className = "hint bad-t"; uHint.textContent = "@" + v + " is taken"; }
+    else { uOk = v; uHint.className = "hint ok-t"; uHint.textContent = "@" + v + " is available"; }
+  }, 350);
+}
+uInp.addEventListener("input", checkName);
+if (uInp.value) checkName();
+
 $("tabIn").addEventListener("click", () => setMode("in"));
 $("tabUp").addEventListener("click", () => setMode("up"));
 setMode(mode);
@@ -80,6 +106,16 @@ form.addEventListener("submit", async (e) => {
   msg.className = "msg err";
   if (!email || !email.includes("@")) { msg.textContent = "Enter a valid email."; return; }
   if (pw.length < 6) { msg.textContent = "Password must be at least 6 characters."; return; }
+  if (mode === "up") {
+    const v = uInp.value;
+    if (!v) { msg.textContent = "Pick a username."; uInp.focus(); return; }
+    if (uOk !== v) {
+      msg.textContent = uHint.classList.contains("bad-t") ? uHint.textContent : "Wait for the username check, then try again.";
+      if (!uHint.classList.contains("bad-t")) checkName();
+      return;
+    }
+    try { localStorage.setItem("sc_claim", v); } catch {}
+  }
   const token = captcha ? captcha.token() : "";
   if (mode === "up" && !token) { msg.textContent = "Tick \"I'm not a robot\" first."; showCaptcha(); return; }
   const btn = $("submit");

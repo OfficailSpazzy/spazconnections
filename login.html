@@ -20,6 +20,12 @@
 .seg{margin-bottom:24px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
 .wide{width:100%;margin-top:4px}
+.at-inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.at-inp:focus-within{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi-soft)}
+.at-inp span{padding-left:14px;color:var(--mute);font-weight:600}
+.at-inp .inp{border:0;box-shadow:none!important;padding-left:2px}
+.hint.ok-t{color:var(--ok)}
+.hint.bad-t{color:var(--err)}
 .captcha{display:flex;justify-content:center;margin:4px 0 16px;min-height:78px}
 .legal{text-align:center;font-size:13px;color:var(--mute);margin-top:20px}
 </style>
@@ -39,6 +45,7 @@
         <div class="field"><label for="first">First name</label><input class="inp" id="first" autocomplete="given-name"></div>
         <div class="field"><label for="last">Last name</label><input class="inp" id="last" autocomplete="family-name"></div>
       </div>
+      <div class="field" id="uField" hidden><label for="uname">Username</label><div class="at-inp"><span>@</span><input class="inp" id="uname" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="24" placeholder="yourname"></div><span class="hint" id="uHint">This is your @ and your page link.</span></div>
       <div class="field"><label for="email">Email</label><input class="inp" id="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
       <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" required minlength="6"></div>
       <div class="captcha" id="captcha" hidden></div>
@@ -53,6 +60,6 @@
   </div>
   <p class="legal">Your page is free, forever.</p>
 </main>
-<script type="module" src="/js/login.js?v=7"></script>
+<script type="module" src="/js/login.js?v=8"></script>
 </body>
 </html>

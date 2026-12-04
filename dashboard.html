@@ -16,7 +16,23 @@
 .urlbar{display:flex;align-items:center;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:8px 8px 8px 16px;margin-bottom:24px;box-shadow:var(--shadow)}
 .urlbar .dot{width:8px;height:8px;border-radius:50%;background:var(--ok);flex:none;box-shadow:0 0 0 3px #dcfce7}
 .urlbar a{flex:1;min-width:0;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.seg{margin-bottom:24px;max-width:420px}
+.tabbar{display:flex;align-items:center;gap:10px;margin-bottom:24px}
+.tabbar .seg{flex:1;max-width:420px;margin:0}
+.cog{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
+.cog svg.i{width:20px;height:20px}
+.cog[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+.at-inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.at-inp:focus-within{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi-soft)}
+.at-inp span{padding-left:14px;color:var(--mute);font-weight:600}
+.at-inp .inp{border:0;box-shadow:none!important;padding-left:2px}
+.acct-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2);font-size:14px}
+.acct-row a{color:var(--hi);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.modal{position:fixed;inset:0;z-index:70;background:rgba(10,10,14,.5);display:grid;place-items:center;padding:16px}
+.modal .card{width:100%;max-width:380px}
+.modal h2{font-size:22px;font-weight:700;margin-bottom:6px}
+.modal p.sub{color:var(--mute);margin-bottom:18px}
+.hint.ok-t{color:var(--ok)}
+.hint.bad-t{color:var(--err)}
 .sec{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:0 0 12px}
 .block{margin-bottom:32px}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
@@ -83,10 +99,13 @@
       <a id="myUrl" href="#" target="_blank" rel="noopener"></a>
       <button class="btn sm ghost" id="copyBtn" type="button">Copy link</button>
     </div>
-    <div class="seg" role="tablist">
-      <button type="button" role="tab" data-tab="profile" aria-selected="true">Profile</button>
-      <button type="button" role="tab" data-tab="links" aria-selected="false">Links</button>
-      <button type="button" role="tab" data-tab="look" aria-selected="false">Appearance</button>
+    <div class="tabbar">
+      <div class="seg" role="tablist">
+        <button type="button" role="tab" data-tab="links" aria-selected="true">Links</button>
+        <button type="button" role="tab" data-tab="look" aria-selected="false">Appearance</button>
+        <button type="button" role="tab" data-tab="sound" aria-selected="false">Sound</button>
+      </div>
+      <button type="button" class="cog" data-tab="settings" aria-selected="false" aria-label="Settings" title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
     </div>
     <div id="panel"></div>
   </section>
@@ -95,11 +114,20 @@
     <div class="phone"><div class="lh" id="preview"></div></div>
   </aside>
 </main>
+<div class="modal" id="uModal" hidden>
+  <div class="card" role="dialog" aria-modal="true" aria-labelledby="uTitle">
+    <h2 id="uTitle">Pick your @</h2>
+    <p class="sub">This is your username and the link people use to find your page.</p>
+    <div class="field"><div class="at-inp"><span>@</span><input class="inp" id="uInput" autocapitalize="none" spellcheck="false" maxlength="24"></div><span class="hint" id="uHint"></span></div>
+    <button class="btn hi" type="button" id="uSave" style="width:100%">Save username</button>
+    <button class="btn ghost" type="button" id="uKeep" style="width:100%;margin-top:8px">Keep current</button>
+  </div>
+</div>
 <div class="savebar" id="savebar">
   <span id="saveText">Unsaved changes</span>
   <button class="btn ghost sm" id="discardBtn" type="button">Discard</button>
   <button class="btn hi sm" id="saveBtn" type="button">Save</button>
 </div>
-<script type="module" src="/js/dashboard.js?v=9"></script>
+<script type="module" src="/js/dashboard.js?v=10"></script>
 </body>
 </html>

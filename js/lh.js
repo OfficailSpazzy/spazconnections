@@ -103,7 +103,8 @@ export function parseProfile(item) {
     links: parse(item.links, []),
     theme: Object.assign({}, DEFAULT_THEME, parse(item.theme, {})),
     sound: parse(item.sound, null),
-    music: parse(item.music, null)
+    music: parse(item.music, null),
+    usernameChosen: !!item.usernameChosen
   };
 }
 
@@ -297,7 +298,8 @@ export async function saveProfile(p) {
     links: JSON.stringify(p.links || []),
     theme: JSON.stringify(p.theme || DEFAULT_THEME),
     sound: p.sound && p.sound.url ? JSON.stringify(p.sound) : "",
-    music: p.music && p.music.url ? JSON.stringify(p.music) : ""
+    music: p.music && p.music.url ? JSON.stringify(p.music) : "",
+    usernameChosen: !!p.usernameChosen
   };
   const item = p._id ? await updateItem(COLLECTION, Object.assign({ _id: p._id }, data)) : await insertItem(COLLECTION, data);
   return parseProfile(item);
