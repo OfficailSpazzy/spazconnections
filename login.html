@@ -13,10 +13,10 @@
 .wrap{max-width:400px;margin:0 auto;padding:48px 16px 64px}
 .wrap h1{font-size:26px;font-weight:700;margin-bottom:6px}
 .sub{color:var(--mute);margin-bottom:24px}
-.wide{width:100%}
-.steps{display:grid;gap:12px;margin:0 0 24px;padding:0;list-style:none}
-.steps li{display:flex;gap:12px;align-items:flex-start;color:var(--ink2);font-size:14px}
-.steps b{flex:none;width:24px;height:24px;border-radius:50%;background:var(--hi-soft);color:var(--hi);display:grid;place-items:center;font-size:12px}
+.seg{margin-bottom:24px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.wide{width:100%;margin-top:4px}
+.captcha{display:flex;justify-content:center;margin:4px 0 16px;min-height:78px}
 .legal{text-align:center;font-size:13px;color:var(--mute);margin-top:20px}
 </style>
 </head>
@@ -26,16 +26,29 @@
   <h1 id="title">Welcome back</h1>
   <p class="sub" id="sub">Log in to edit your page.</p>
   <div class="card">
-    <ul class="steps">
-      <li><b>1</b><span>Tap the button below. A secure Wix page opens.</span></li>
-      <li><b>2</b><span>Log in, or tap <strong>Sign up</strong> there to make a new account.</span></li>
-      <li><b>3</b><span>You come straight back to your dashboard.</span></li>
-    </ul>
-    <button class="btn hi wide" id="go" type="button">Continue</button>
-    <p class="msg err" id="msg" role="alert"></p>
+    <div class="seg" role="tablist">
+      <button type="button" role="tab" id="tabIn" aria-selected="true">Log in</button>
+      <button type="button" role="tab" id="tabUp" aria-selected="false">Sign up</button>
+    </div>
+    <form id="authForm" novalidate>
+      <div class="row" id="names" hidden>
+        <div class="field"><label for="first">First name</label><input class="inp" id="first" autocomplete="given-name"></div>
+        <div class="field"><label for="last">Last name</label><input class="inp" id="last" autocomplete="family-name"></div>
+      </div>
+      <div class="field"><label for="email">Email</label><input class="inp" id="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+      <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" required minlength="6"></div>
+      <div class="captcha" id="captcha" hidden></div>
+      <button class="btn hi wide" id="submit" type="submit">Log in</button>
+      <p class="msg" id="msg" role="alert"></p>
+    </form>
+    <form id="verifyForm" hidden>
+      <div class="field"><label for="code">Verification code</label><input class="inp" id="code" inputmode="numeric" autocomplete="one-time-code" required></div>
+      <button class="btn hi wide" type="submit">Verify email</button>
+      <p class="msg" id="vmsg" role="alert"></p>
+    </form>
   </div>
   <p class="legal">Your page is free, forever.</p>
 </main>
-<script type="module" src="/js/login.js?v=4"></script>
+<script type="module" src="/js/login.js?v=5"></script>
 </body>
 </html>

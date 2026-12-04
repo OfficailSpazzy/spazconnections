@@ -9,7 +9,7 @@ function b64url(bytes) {
   bytes.forEach((b) => { s += String.fromCharCode(b); });
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
-function randomString(n = 32) {
+export function randomString(n = 32) {
   const a = new Uint8Array(n);
   crypto.getRandomValues(a);
   return b64url(a);
@@ -47,7 +47,7 @@ function sha256(bytes) {
   H.forEach((v, i) => { out[i * 4] = v >>> 24; out[i * 4 + 1] = (v >>> 16) & 255; out[i * 4 + 2] = (v >>> 8) & 255; out[i * 4 + 3] = v & 255; });
   return out;
 }
-async function challengeFor(verifier) {
+export async function challengeFor(verifier) {
   const data = new TextEncoder().encode(verifier);
   if (globalThis.crypto && crypto.subtle) {
     try { return b64url(new Uint8Array(await crypto.subtle.digest("SHA-256", data))); } catch {}
