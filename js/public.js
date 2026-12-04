@@ -1,4 +1,4 @@
-import { renderPage, profileByUsername, FONT_LINK, esc } from "/js/lh.js";
+import { renderPage, wireSound, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=8";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);
@@ -23,6 +23,7 @@ async function load() {
     }
     document.getElementById("fonts").href = FONT_LINK;
     renderPage(el, p);
+    wireSound(el);
     document.body.style.background = getComputedStyle(el).getPropertyValue("--p-bg");
     const name = p.displayName || "@" + p.username;
     document.title = name + " | SpazConnections";

@@ -76,3 +76,13 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 .lh .empty{opacity:.55;margin-top:28px;font-size:14px}
 .lh .foot{margin-top:auto;padding-top:40px;font-size:12px;opacity:.45;text-decoration:none;letter-spacing:.01em}
 .lh .foot:hover{opacity:.8}
+.lh .snd{width:100%;max-width:440px;margin-top:22px}
+.lh .snd.file{display:flex;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:var(--p-radius);background:color-mix(in srgb,var(--p-text) 10%,transparent);text-align:left}
+.lh .snd-btn{flex:none;width:40px;height:40px;border-radius:50%;border:0;display:grid;place-items:center;background:var(--p-btn);color:var(--p-btn-text);cursor:pointer}
+.lh .snd-meta{flex:1;min-width:0}
+.lh .snd-meta b{display:block;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin-bottom:6px}
+.lh .snd-bar{height:4px;border-radius:2px;background:color-mix(in srgb,var(--p-text) 20%,transparent);cursor:pointer;overflow:hidden}
+.lh .snd-bar i{display:block;height:100%;width:0;background:var(--p-text);border-radius:2px}
+.lh .snd.yt{position:relative;aspect-ratio:16/9;border-radius:14px;overflow:hidden;background:#000}
+.lh .snd.yt iframe,.lh .snd.yt img{position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+.lh .yt-play{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:48px;height:34px;border-radius:10px;background:#ff0033;color:#fff;display:grid;place-items:center}

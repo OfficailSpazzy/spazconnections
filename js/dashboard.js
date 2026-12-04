@@ -1,10 +1,11 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import {
-  esc, safeUrl, renderPage, pageUrl, profileByOwner, usernameFree, saveProfile, toast,
+  esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js";
+} from "/js/lh.js?v=8";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
+import { uploadImage, uploadSound } from "/js/upload.js?v=8";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -127,13 +128,41 @@ const ICON = {
   plus: '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg>'
 };
 
+function avatarPreview() {
+  const name = draft.displayName || draft.username || "?";
+  return draft.avatar && safeUrl(draft.avatar)
+    ? '<img class="av-prev" src="' + esc(safeUrl(draft.avatar)) + '" alt="">'
+    : '<div class="av-prev">' + esc(name.trim().charAt(0).toUpperCase() || "?") + "</div>";
+}
+
+function soundSection() {
+  const snd = draft.sound || { type: "none" };
+  const type = snd.url ? snd.type : (snd.type || "none");
+  const seg = [["none", "None"], ["file", "Upload MP3/MP4"], ["youtube", "YouTube link"]]
+    .map(([k, l]) => '<button type="button" data-sndtype="' + k + '" aria-selected="' + (type === k) + '">' + l + "</button>").join("");
+  let body = "";
+  if (type === "file") {
+    body = '<div class="up-row"><label class="btn sm ghost" for="sndFile">' + (snd.url ? "Replace file" : "Choose file") + '</label><input id="sndFile" type="file" accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.wav" hidden>'
+      + '<span class="hint" id="sndStatus">' + (snd.url ? "File uploaded ✓" : "MP3 or MP4, up to 25 MB") + "</span></div>";
+  } else if (type === "youtube") {
+    const bad = snd.url && !youtubeId(snd.url);
+    body = '<input class="inp' + (bad ? " bad" : "") + '" id="sndYt" placeholder="https://youtube.com/watch?v=…" value="' + esc(snd.type === "youtube" ? snd.url : "") + '">'
+      + '<span class="hint">Paste a YouTube or YouTube Music link.</span>';
+  }
+  const title = type === "none" ? "" : '<div class="field" style="margin:12px 0 0"><label for="sndTitle">Title</label><input class="inp" id="sndTitle" maxlength="60" placeholder="Song name" value="' + esc(snd.title || "") + '"></div>';
+  return '<div class="card" style="margin-top:16px"><p class="sec">Sound</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + title + "</div>";
+}
+
 function profileHtml() {
   return '<div class="card">'
+    + '<div class="field"><label>Profile picture</label><div class="av-row">' + avatarPreview()
+    + '<div class="av-actions"><label class="btn sm" for="avFile">Upload photo</label><input id="avFile" type="file" accept="image/*" hidden>'
+    + (draft.avatar ? '<button class="btn sm ghost" type="button" id="avRemove">Remove</button>' : "")
+    + '<span class="hint" id="avStatus">JPG, PNG or GIF</span></div></div></div>'
     + '<div class="field"><label for="f-username">Username</label><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
     + '<div class="field"><label for="f-displayName">Display name</label><input class="inp" id="f-displayName" data-k="displayName" maxlength="40" value="' + esc(draft.displayName) + '"></div>'
-    + '<div class="field"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
-    + '<div class="field" style="margin-bottom:0"><label for="f-avatar">Profile picture</label><input class="inp" id="f-avatar" data-k="avatar" placeholder="Paste an image link" value="' + esc(draft.avatar) + '"><span class="hint">Leave empty to show your first initial.</span></div>'
-    + "</div>";
+    + '<div class="field" style="margin-bottom:0"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
+    + "</div>" + soundSection();
 }
 
 function linksHtml() {
@@ -244,6 +273,63 @@ panel.addEventListener("click", (e) => {
   touch();
 });
 
+// Uploads and sound controls on the Profile tab.
+panel.addEventListener("change", async (e) => {
+  const el = e.target;
+  if (el.id === "avFile" && el.files[0]) {
+    const st = $("avStatus");
+    st.textContent = "Uploading…";
+    try {
+      draft.avatar = await uploadImage(el.files[0]);
+      renderPanel();
+      touch();
+      toast("Picture uploaded. Tap Save to keep it.");
+    } catch (err) {
+      st.textContent = err.message;
+    }
+  }
+  if (el.id === "sndFile" && el.files[0]) {
+    const st = $("sndStatus");
+    st.textContent = "Uploading… (big files take a bit)";
+    try {
+      const url = await uploadSound(el.files[0]);
+      const title = (draft.sound && draft.sound.title) || el.files[0].name.replace(/\.\w+$/, "");
+      draft.sound = { type: "file", url, title };
+      renderPanel();
+      touch();
+      toast("Sound uploaded. Tap Save to keep it.");
+    } catch (err) {
+      st.textContent = err.message;
+    }
+  }
+});
+panel.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.id === "sndYt") {
+    draft.sound = { type: "youtube", url: el.value.trim(), title: (draft.sound && draft.sound.title) || "" };
+    el.classList.toggle("bad", !!el.value.trim() && !youtubeId(el.value));
+    touch();
+  } else if (el.id === "sndTitle") {
+    draft.sound = Object.assign({}, draft.sound || {}, { title: el.value });
+    touch();
+  }
+});
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.id === "avRemove") {
+    draft.avatar = "";
+    renderPanel();
+    touch();
+  } else if (b.dataset.sndtype) {
+    const t = b.dataset.sndtype;
+    const cur = draft.sound || {};
+    draft.sound = t === "none" ? null : (cur.type === t ? cur : { type: t, url: "", title: cur.title || "" });
+    renderPanel();
+    touch();
+  }
+});
+
 const saveBtn = $("saveBtn");
 saveBtn.addEventListener("click", async () => {
   const name = (draft.username || "").toLowerCase();
@@ -254,6 +340,11 @@ saveBtn.addEventListener("click", async () => {
     toast("Pick a username: 3–24 letters, numbers, . _ or -");
     return;
   }
+  if (draft.sound && draft.sound.type === "youtube" && draft.sound.url && !youtubeId(draft.sound.url)) {
+    toast("That YouTube link doesn't look right");
+    return;
+  }
+  if (draft.sound && !draft.sound.url) draft.sound = null;
   if (draft.links.some((l) => l.url && !safeUrl(l.url))) {
     toast("Fix the link marked in red first");
     return;

@@ -101,8 +101,55 @@ export function parseProfile(item) {
     bio: item.bio || "",
     avatar: item.avatar || "",
     links: parse(item.links, []),
-    theme: Object.assign({}, DEFAULT_THEME, parse(item.theme, {}))
+    theme: Object.assign({}, DEFAULT_THEME, parse(item.theme, {})),
+    sound: parse(item.sound, null)
   };
+}
+
+export function youtubeId(url) {
+  const m = String(url || "").match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/|music\.youtube\.com\/watch\?(?:.*&)?v=)([\w-]{11})/);
+  return m ? m[1] : "";
+}
+
+const PLAY = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l13-7.5z"/></svg>';
+const PAUSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>';
+
+function soundHtml(snd, preview) {
+  if (!snd || !snd.url) return "";
+  const title = esc(snd.title || (snd.type === "youtube" ? "YouTube" : "My sound"));
+  if (snd.type === "youtube") {
+    const id = youtubeId(snd.url);
+    if (!id) return "";
+    if (preview) {
+      return '<div class="snd yt"><img src="https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt=""><span class="yt-play">' + PLAY + "</span></div>";
+    }
+    return '<div class="snd yt"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?playsinline=1&rel=0" title="' + title + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+  }
+  const src = safeUrl(snd.url);
+  if (!src) return "";
+  return '<div class="snd file"><button type="button" class="snd-btn" aria-label="Play">' + PLAY + '</button>'
+    + '<div class="snd-meta"><b>' + title + '</b><div class="snd-bar"><i></i></div></div>'
+    + (preview ? "" : '<audio preload="none" src="' + esc(src) + '"></audio>') + "</div>";
+}
+
+/** Hooks up the play button of an uploaded sound on the public page. */
+export function wireSound(el) {
+  const box = el.querySelector(".snd.file");
+  if (!box) return;
+  const audio = box.querySelector("audio");
+  const btn = box.querySelector(".snd-btn");
+  const bar = box.querySelector(".snd-bar i");
+  if (!audio || !btn) return;
+  btn.addEventListener("click", () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
+  audio.addEventListener("play", () => { btn.innerHTML = PAUSE; btn.setAttribute("aria-label", "Pause"); });
+  audio.addEventListener("pause", () => { btn.innerHTML = PLAY; btn.setAttribute("aria-label", "Play"); });
+  audio.addEventListener("timeupdate", () => { if (audio.duration) bar.style.width = (audio.currentTime / audio.duration * 100) + "%"; });
+  audio.addEventListener("ended", () => { bar.style.width = "0"; });
+  box.querySelector(".snd-bar").addEventListener("click", (e) => {
+    if (!audio.duration) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    audio.currentTime = Math.max(0, Math.min(1, (e.clientX - r.left) / r.width)) * audio.duration;
+  });
 }
 
 export function renderPage(el, p, { preview = false } = {}) {
@@ -126,6 +173,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + "<h1>" + esc(name) + "</h1>"
     + (p.username ? '<div class="handle">@' + esc(p.username) + "</div>" : "")
     + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
+    + soundHtml(p.sound, preview)
     + (items ? '<div class="links">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
     + '<a class="foot" href="/index.html">Made with SpazConnections</a>';
 }
@@ -156,7 +204,8 @@ export async function saveProfile(p) {
     bio: p.bio,
     avatar: p.avatar,
     links: JSON.stringify(p.links || []),
-    theme: JSON.stringify(p.theme || DEFAULT_THEME)
+    theme: JSON.stringify(p.theme || DEFAULT_THEME),
+    sound: p.sound && p.sound.url ? JSON.stringify(p.sound) : ""
   };
   const item = p._id ? await updateItem(COLLECTION, Object.assign({ _id: p._id }, data)) : await insertItem(COLLECTION, data);
   return parseProfile(item);
