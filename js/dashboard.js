@@ -27,7 +27,8 @@ function readCache() { try { return JSON.parse(localStorage.getItem(CACHE) || "n
 function writeCache() { try { localStorage.setItem(CACHE, JSON.stringify({ memberId: member ? member.id : (cached && cached.memberId), profile: saved })); } catch {} }
 function dropCache() { try { localStorage.removeItem(CACHE); } catch {} }
 const cached = loggedInHint() ? readCache() : null;
-if (cached && cached.profile) show(cached.profile);
+// Wait until the whole script has loaded (icons, handlers) before drawing.
+if (cached && cached.profile) queueMicrotask(() => { if (!saved) show(cached.profile); });
 
 function show(p) {
   saved = p;
