@@ -2,10 +2,10 @@ import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=8";
+} from "/js/lh.js?v=9";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
-import { uploadImage, uploadSound } from "/js/upload.js?v=8";
+import { uploadImage, uploadSound } from "/js/upload.js?v=9";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -135,22 +135,33 @@ function avatarPreview() {
     : '<div class="av-prev">' + esc(name.trim().charAt(0).toUpperCase() || "?") + "</div>";
 }
 
-function soundSection() {
-  const snd = draft.sound || { type: "none" };
+function soundSection(key) {
+  const isMusic = key === "music";
+  const snd = draft[key] || { type: "none" };
   const type = snd.url ? snd.type : (snd.type || "none");
   const seg = [["none", "None"], ["file", "Upload MP3/MP4"], ["youtube", "YouTube link"]]
-    .map(([k, l]) => '<button type="button" data-sndtype="' + k + '" aria-selected="' + (type === k) + '">' + l + "</button>").join("");
+    .map(([k, l]) => '<button type="button" data-sndkey="' + key + '" data-sndtype="' + k + '" aria-selected="' + (type === k) + '">' + l + "</button>").join("");
   let body = "";
   if (type === "file") {
-    body = '<div class="up-row"><label class="btn sm ghost" for="sndFile">' + (snd.url ? "Replace file" : "Choose file") + '</label><input id="sndFile" type="file" accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.wav" hidden>'
-      + '<span class="hint" id="sndStatus">' + (snd.url ? "File uploaded ✓" : "MP3 or MP4, up to 25 MB") + "</span></div>";
+    body = '<div class="up-row"><label class="btn sm ghost" for="' + key + 'File">' + (snd.url ? "Replace file" : "Choose file") + '</label><input id="' + key + 'File" data-upkey="' + key + '" class="snd-file" type="file" accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.wav" hidden>'
+      + '<span class="hint" id="' + key + 'Status">' + (snd.url ? "File uploaded ✓" : "MP3 or MP4, up to 25 MB") + "</span></div>";
+    if (!isMusic) {
+      body += '<div class="field" style="margin:14px 0 0"><label>Cover (photo or GIF)</label><div class="av-row">'
+        + (snd.cover ? '<img class="cover-prev" src="' + esc(snd.cover) + '" alt="">' : '<div class="cover-prev"></div>')
+        + '<div class="av-actions"><label class="btn sm ghost" for="coverFile">' + (snd.cover ? "Replace" : "Upload cover") + '</label><input id="coverFile" type="file" accept="image/*" hidden>'
+        + (snd.cover ? '<button class="btn sm ghost" type="button" id="coverRemove">Remove</button>' : "")
+        + '<span class="hint" id="coverStatus">Shows on the player</span></div></div></div>';
+    }
   } else if (type === "youtube") {
     const bad = snd.url && !youtubeId(snd.url);
-    body = '<input class="inp' + (bad ? " bad" : "") + '" id="sndYt" placeholder="https://youtube.com/watch?v=…" value="' + esc(snd.type === "youtube" ? snd.url : "") + '">'
-      + '<span class="hint">Paste a YouTube or YouTube Music link.</span>';
+    body = '<input class="inp snd-yt' + (bad ? " bad" : "") + '" data-ytkey="' + key + '" placeholder="https://youtube.com/watch?v=…" value="' + esc(snd.type === "youtube" ? snd.url : "") + '">'
+      + '<span class="hint">' + (isMusic ? "Plays the audio only. The video stays hidden." : "Paste a YouTube or YouTube Music link.") + "</span>";
   }
-  const title = type === "none" ? "" : '<div class="field" style="margin:12px 0 0"><label for="sndTitle">Title</label><input class="inp" id="sndTitle" maxlength="60" placeholder="Song name" value="' + esc(snd.title || "") + '"></div>';
-  return '<div class="card" style="margin-top:16px"><p class="sec">Sound</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + title + "</div>";
+  const title = type === "none" ? "" : '<div class="field" style="margin:12px 0 0"><label>Title</label><input class="inp snd-title" data-titlekey="' + key + '" maxlength="60" placeholder="Song name" value="' + esc(snd.title || "") + '"></div>';
+  const head = isMusic
+    ? '<p class="sec">Background music</p><p class="hint" style="margin:-6px 0 12px">Loops quietly while people look at your page. Starts when they tap the page.</p>'
+    : '<p class="sec">Sound player</p>';
+  return '<div class="card" style="margin-top:16px">' + head + '<div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + title + "</div>";
 }
 
 function profileHtml() {
@@ -162,7 +173,7 @@ function profileHtml() {
     + '<div class="field"><label for="f-username">Username</label><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
     + '<div class="field"><label for="f-displayName">Display name</label><input class="inp" id="f-displayName" data-k="displayName" maxlength="40" value="' + esc(draft.displayName) + '"></div>'
     + '<div class="field" style="margin-bottom:0"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
-    + "</div>" + soundSection();
+    + "</div>" + soundSection("sound") + soundSection("music");
 }
 
 function linksHtml() {
@@ -197,7 +208,15 @@ function lookHtml() {
   const c = Object.assign({}, PRESETS[t.preset] || PRESETS.midnight, t.custom || {});
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
   const color = (k, label, d) => "<label>" + label + '<input type="color" data-color="' + k + '" value="' + hex(c[k], d) + '"></label>';
-  return '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
+  const bgImg = t.bgImage && safeUrl(t.bgImage);
+  const bgBlock = '<div class="block"><p class="sec">Background image</p><div class="av-row">'
+    + (bgImg ? '<img class="cover-prev wide" src="' + esc(bgImg) + '" alt="">' : '<div class="cover-prev wide"></div>')
+    + '<div class="av-actions"><label class="btn sm" for="bgFile">' + (bgImg ? "Replace" : "Upload photo or GIF") + '</label><input id="bgFile" type="file" accept="image/*" hidden>'
+    + (bgImg ? '<button class="btn sm ghost" type="button" id="bgRemove">Remove</button>' : "")
+    + '<span class="hint" id="bgStatus">Sits behind everything on your page</span></div></div>'
+    + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
+    + "</div>";
+  return bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
     + '<div class="block"><p class="sec">Colors</p><div class="colors">'
     + color("bg", "Background", "#0f0f17") + color("text", "Text", "#ffffff") + color("btn", "Buttons", "#1e1e2e") + color("btnText", "Button text", "#ffffff")
     + "</div>"
@@ -273,61 +292,64 @@ panel.addEventListener("click", (e) => {
   touch();
 });
 
-// Uploads and sound controls on the Profile tab.
-panel.addEventListener("change", async (e) => {
-  const el = e.target;
-  if (el.id === "avFile" && el.files[0]) {
-    const st = $("avStatus");
-    st.textContent = "Uploading…";
-    try {
-      draft.avatar = await uploadImage(el.files[0]);
-      renderPanel();
-      touch();
-      toast("Picture uploaded. Tap Save to keep it.");
-    } catch (err) {
-      st.textContent = err.message;
-    }
+// Uploads, sound and background controls.
+async function doUpload(statusId, fn, apply, okMsg) {
+  const st = $(statusId);
+  if (st) st.textContent = "Uploading…";
+  try {
+    apply(await fn());
+    renderPanel();
+    touch();
+    toast(okMsg + " Tap Save to keep it.");
+  } catch (err) {
+    if (st) st.textContent = err.message;
+    else toast(err.message);
   }
-  if (el.id === "sndFile" && el.files[0]) {
-    const st = $("sndStatus");
-    st.textContent = "Uploading… (big files take a bit)";
-    try {
-      const url = await uploadSound(el.files[0]);
-      const title = (draft.sound && draft.sound.title) || el.files[0].name.replace(/\.\w+$/, "");
-      draft.sound = { type: "file", url, title };
-      renderPanel();
-      touch();
-      toast("Sound uploaded. Tap Save to keep it.");
-    } catch (err) {
-      st.textContent = err.message;
-    }
+}
+panel.addEventListener("change", (e) => {
+  const el = e.target;
+  const f = el.files && el.files[0];
+  if (!f) return;
+  if (el.id === "avFile") doUpload("avStatus", () => uploadImage(f, 512), (url) => { draft.avatar = url; }, "Picture uploaded.");
+  else if (el.id === "coverFile") doUpload("coverStatus", () => uploadImage(f, 512), (url) => { draft.sound = Object.assign({}, draft.sound, { cover: url }); }, "Cover uploaded.");
+  else if (el.id === "bgFile") doUpload("bgStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { bgImage: url }); }, "Background uploaded.");
+  else if (el.dataset.upkey) {
+    const key = el.dataset.upkey;
+    doUpload(key + "Status", () => uploadSound(f), (url) => {
+      const cur = draft[key] || {};
+      draft[key] = Object.assign({}, cur, { type: "file", url, title: cur.title || f.name.replace(/\.\w+$/, "") });
+    }, "Sound uploaded.");
   }
 });
 panel.addEventListener("input", (e) => {
   const el = e.target;
-  if (el.id === "sndYt") {
-    draft.sound = { type: "youtube", url: el.value.trim(), title: (draft.sound && draft.sound.title) || "" };
+  if (el.dataset.ytkey) {
+    const key = el.dataset.ytkey;
+    draft[key] = { type: "youtube", url: el.value.trim(), title: (draft[key] && draft[key].title) || "" };
     el.classList.toggle("bad", !!el.value.trim() && !youtubeId(el.value));
     touch();
-  } else if (el.id === "sndTitle") {
-    draft.sound = Object.assign({}, draft.sound || {}, { title: el.value });
+  } else if (el.dataset.titlekey) {
+    const key = el.dataset.titlekey;
+    draft[key] = Object.assign({}, draft[key] || {}, { title: el.value });
+    touch();
+  } else if (el.id === "bgDim") {
+    draft.theme = Object.assign({}, draft.theme, { bgDim: el.checked });
     touch();
   }
 });
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
-  if (b.id === "avRemove") {
-    draft.avatar = "";
-    renderPanel();
-    touch();
-  } else if (b.dataset.sndtype) {
-    const t = b.dataset.sndtype;
-    const cur = draft.sound || {};
-    draft.sound = t === "none" ? null : (cur.type === t ? cur : { type: t, url: "", title: cur.title || "" });
-    renderPanel();
-    touch();
-  }
+  if (b.id === "avRemove") draft.avatar = "";
+  else if (b.id === "coverRemove") draft.sound = Object.assign({}, draft.sound, { cover: "" });
+  else if (b.id === "bgRemove") draft.theme = Object.assign({}, draft.theme, { bgImage: "" });
+  else if (b.dataset.sndtype) {
+    const key = b.dataset.sndkey, t = b.dataset.sndtype;
+    const cur = draft[key] || {};
+    draft[key] = t === "none" ? null : (cur.type === t ? cur : { type: t, url: "", title: cur.title || "", cover: cur.cover || "" });
+  } else return;
+  renderPanel();
+  touch();
 });
 
 const saveBtn = $("saveBtn");
@@ -340,11 +362,13 @@ saveBtn.addEventListener("click", async () => {
     toast("Pick a username: 3–24 letters, numbers, . _ or -");
     return;
   }
-  if (draft.sound && draft.sound.type === "youtube" && draft.sound.url && !youtubeId(draft.sound.url)) {
-    toast("That YouTube link doesn't look right");
-    return;
+  for (const key of ["sound", "music"]) {
+    if (draft[key] && draft[key].type === "youtube" && draft[key].url && !youtubeId(draft[key].url)) {
+      toast("That YouTube link doesn't look right");
+      return;
+    }
+    if (draft[key] && !draft[key].url) draft[key] = null;
   }
-  if (draft.sound && !draft.sound.url) draft.sound = null;
   if (draft.links.some((l) => l.url && !safeUrl(l.url))) {
     toast("Fix the link marked in red first");
     return;

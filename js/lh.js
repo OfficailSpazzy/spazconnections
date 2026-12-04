@@ -102,7 +102,8 @@ export function parseProfile(item) {
     avatar: item.avatar || "",
     links: parse(item.links, []),
     theme: Object.assign({}, DEFAULT_THEME, parse(item.theme, {})),
-    sound: parse(item.sound, null)
+    sound: parse(item.sound, null),
+    music: parse(item.music, null)
   };
 }
 
@@ -127,7 +128,9 @@ function soundHtml(snd, preview) {
   }
   const src = safeUrl(snd.url);
   if (!src) return "";
-  return '<div class="snd file"><button type="button" class="snd-btn" aria-label="Play">' + PLAY + '</button>'
+  const cover = snd.cover && safeUrl(snd.cover);
+  const btn = '<button type="button" class="snd-btn" aria-label="Play">' + PLAY + "</button>";
+  return '<div class="snd file">' + (cover ? '<div class="snd-art"><img src="' + esc(cover) + '" alt="">' + btn + "</div>" : btn)
     + '<div class="snd-meta"><b>' + title + '</b><div class="snd-bar"><i></i></div></div>'
     + (preview ? "" : '<audio preload="none" src="' + esc(src) + '"></audio>') + "</div>";
 }
@@ -152,10 +155,97 @@ export function wireSound(el) {
   });
 }
 
+const NOTE = '<svg viewBox="0 0 24 24" width="16" height="16" fill="currentColor" aria-hidden="true"><path d="M9 3v10.6A4 4 0 1 0 11 17V7h8V3z"/></svg>';
+
+function musicHtml(m, preview) {
+  if (!m || !m.url) return "";
+  if (m.type === "youtube" && !youtubeId(m.url)) return "";
+  const title = esc(m.title || "Background music");
+  return '<button type="button" class="bgm' + (preview ? " preview" : "") + '" aria-label="Play background music">'
+    + '<span class="bgm-ic">' + NOTE + '</span><span class="bgm-t">' + title + '</span><span class="bgm-pp">' + PLAY + "</span></button>";
+}
+
+export function pageBackground(theme) {
+  const t = Object.assign({}, DEFAULT_THEME, theme || {});
+  const base = resolveTheme(t)["--p-bg"];
+  const img = t.bgImage && safeUrl(t.bgImage);
+  if (!img) return base;
+  const dim = t.bgDim === false ? 0 : 0.35;
+  return "linear-gradient(rgba(0,0,0," + dim + "),rgba(0,0,0," + dim + ")), url(\"" + img.replace(/"/g, "%22") + "\") center / cover no-repeat, " + base;
+}
+
+let ytApi = null;
+function loadYouTubeApi() {
+  if (ytApi) return ytApi;
+  ytApi = new Promise((resolve) => {
+    if (window.YT && window.YT.Player) return resolve(window.YT);
+    const prev = window.onYouTubeIframeAPIReady;
+    window.onYouTubeIframeAPIReady = () => { if (prev) prev(); resolve(window.YT); };
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    document.head.appendChild(s);
+  });
+  return ytApi;
+}
+
+/** Background music on the public page: starts on the first tap (phones block sound before that). */
+export function wireMusic(el, m) {
+  const pill = el.querySelector(".bgm");
+  if (!pill || !m || !m.url) return;
+  const pp = pill.querySelector(".bgm-pp");
+  let playing = false;
+  let userPaused = false;
+  const setUi = (on) => { playing = on; pp.innerHTML = on ? PAUSE : PLAY; pill.classList.toggle("on", on); pill.setAttribute("aria-label", on ? "Pause background music" : "Play background music"); };
+  let play, pause;
+  if (m.type === "youtube") {
+    const id = youtubeId(m.url);
+    const holder = document.createElement("div");
+    holder.className = "bgm-yt";
+    const inner = document.createElement("div");
+    holder.appendChild(inner);
+    document.body.appendChild(holder);
+    let player = null;
+    let wantPlay = false;
+    loadYouTubeApi().then((YT) => {
+      player = new YT.Player(inner, {
+        videoId: id,
+        width: 1, height: 1,
+        playerVars: { playsinline: 1, controls: 0, loop: 1, playlist: id, rel: 0 },
+        events: {
+          onReady: () => { if (wantPlay) player.playVideo(); },
+          onStateChange: (e) => { if (e.data === 1) setUi(true); else if (e.data === 2 || e.data === 0) setUi(false); }
+        }
+      });
+    });
+    play = () => { wantPlay = true; if (player && player.playVideo) player.playVideo(); };
+    pause = () => { wantPlay = false; if (player && player.pauseVideo) player.pauseVideo(); };
+  } else {
+    const audio = new Audio(safeUrl(m.url));
+    audio.loop = true;
+    audio.preload = "auto";
+    audio.addEventListener("play", () => setUi(true));
+    audio.addEventListener("pause", () => setUi(false));
+    play = () => audio.play().catch(() => {});
+    pause = () => audio.pause();
+  }
+  pill.addEventListener("click", (e) => {
+    e.stopPropagation();
+    if (playing) { userPaused = true; pause(); } else { userPaused = false; play(); }
+  });
+  play();
+  const firstTap = (e) => {
+    if (e.target && e.target.closest && e.target.closest(".bgm")) return;
+    document.removeEventListener("pointerdown", firstTap, true);
+    if (!playing && !userPaused) play();
+  };
+  document.addEventListener("pointerdown", firstTap, true);
+}
+
 export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
-  el.style.background = vars["--p-bg"];
+  el.style.background = pageBackground(p.theme);
+  el.style.paddingBottom = p.music && p.music.url ? "84px" : "";
   const name = p.displayName || p.username || "Your name";
   const initial = esc(name.trim().charAt(0).toUpperCase() || "?");
   const av = p.avatar && safeUrl(p.avatar)
@@ -175,7 +265,8 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
     + soundHtml(p.sound, preview)
     + (items ? '<div class="links">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
-    + '<a class="foot" href="/index.html">Made with SpazConnections</a>';
+    + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
+    + musicHtml(p.music, preview);
 }
 
 export function pageUrl(username) {
@@ -205,7 +296,8 @@ export async function saveProfile(p) {
     avatar: p.avatar,
     links: JSON.stringify(p.links || []),
     theme: JSON.stringify(p.theme || DEFAULT_THEME),
-    sound: p.sound && p.sound.url ? JSON.stringify(p.sound) : ""
+    sound: p.sound && p.sound.url ? JSON.stringify(p.sound) : "",
+    music: p.music && p.music.url ? JSON.stringify(p.music) : ""
   };
   const item = p._id ? await updateItem(COLLECTION, Object.assign({ _id: p._id }, data)) : await insertItem(COLLECTION, data);
   return parseProfile(item);

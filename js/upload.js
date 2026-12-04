@@ -41,12 +41,12 @@ async function put(file, mimeType) {
   return "https://static.wixstatic.com/media/" + f.id;
 }
 
-export async function uploadImage(file) {
+export async function uploadImage(file, size = 512) {
   if (!file) throw new Error("Pick a picture first.");
   const type = guessType(file);
   if (!type.startsWith("image/")) throw new Error("That isn't a picture. Pick a JPG, PNG or GIF.");
   if (file.size > MAX_IMAGE) throw new Error("That picture is over 10 MB. Pick a smaller one.");
-  const small = await shrinkImage(file);
+  const small = await shrinkImage(file, size);
   return put(small, small.type || type);
 }
 
