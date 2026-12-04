@@ -1,5 +1,5 @@
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
-import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha } from "/js/memberauth.js?v=6";
+import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha, setReturnTo } from "/js/memberauth.js?v=7";
 import { accessToken } from "/js/wix/client.js";
 
 // Warm up: get the visitor token and the security-check script while the person types.
@@ -10,6 +10,7 @@ const params = new URLSearchParams(location.search);
 const rawReturn = params.get("returnTo") || "/dashboard.html";
 const returnTo = rawReturn.startsWith("/") && !rawReturn.startsWith("//") ? rawReturn : "/dashboard.html";
 let mode = params.get("mode") === "up" ? "up" : "in";
+setReturnTo(returnTo);
 
 const $ = (id) => document.getElementById(id);
 const form = $("authForm");
@@ -53,6 +54,7 @@ if (getMemberState().loggedIn) go();
 
 function handle(res, el) {
   if (res.state === "SUCCESS") { go(); return; }
+  if (res.state === "REDIRECTING") { el.className = "msg"; el.textContent = "Signing you in…"; return; }
   if (res.state === "EMAIL_VERIFICATION_REQUIRED") {
     form.hidden = true;
     $("verifyForm").hidden = false;

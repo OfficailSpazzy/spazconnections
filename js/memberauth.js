@@ -2,8 +2,8 @@
 // form shows Google's "I'm not a robot" box using Wix's public site key; then we swap Wix's
 // session token for member tokens.
 import { WIX_CLIENT_ID } from "/js/wix/config.js";
-import { wixRequest, mintTokens, setTokens, WixApiError } from "/js/wix/client.js";
-import { randomString, challengeFor } from "/js/wixlogin.js?v=5";
+import { wixRequest, WixApiError } from "/js/wix/client.js";
+import { randomString, challengeFor, save, callbackUri } from "/js/wixlogin.js?v=7";
 
 const VISIBLE_KEY = "6Ld0J8IcAAAAANyrnxzrRlX1xrrdXsOmsepUYosy";
 const CAPTCHA_CODES = new Set(["-19971", "-19970"]);
@@ -57,18 +57,25 @@ function friendly(e, kind) {
   return fail(m || "Something went wrong. Try again.", code);
 }
 
-// Session token → member tokens: Wix authorizes it in a hidden frame and posts back a code.
-async function tokensForSession(sessionToken) {
+let returnTo = "/dashboard.html";
+export function setReturnTo(r) { returnTo = r; }
+
+// Session token → member tokens: bounce through Wix, which sends the browser straight back to
+// callback.html with a code (no login screen, the session token already proves who it is).
+async function redirectWithSession(sessionToken) {
   const verifier = randomString(48);
   const state = randomString(24);
+  const redirectUri = callbackUri();
+  save({ verifier, state, redirectUri, returnTo });
   const res = await wixRequest("/_api/redirects-api/v1/redirect-session", {
     body: {
       auth: {
         authRequest: {
+          redirectUri,
           clientId: WIX_CLIENT_ID,
           codeChallenge: await challengeFor(verifier),
           codeChallengeMethod: "S256",
-          responseMode: "web_message",
+          responseMode: "fragment",
           responseType: "code",
           scope: "offline_access",
           state,
@@ -80,24 +87,7 @@ async function tokensForSession(sessionToken) {
   });
   const url = res?.redirectSession?.fullUrl;
   if (!url) throw new Error("Login couldn't finish. Try again.");
-  const code = await new Promise((resolve, reject) => {
-    const frame = document.createElement("iframe");
-    frame.style.display = "none";
-    const done = () => { window.removeEventListener("message", onMsg); clearTimeout(timer); frame.remove(); };
-    const onMsg = (e) => {
-      const d = e.data;
-      if (!d || d.state !== state) return;
-      done();
-      if (d.error) reject(new Error("Login was refused: " + d.error));
-      else if (d.code) resolve(d.code);
-      else reject(new Error("Login couldn't finish. Try again."));
-    };
-    const timer = setTimeout(() => { done(); reject(new Error("Login timed out. Try again.")); }, 60000);
-    window.addEventListener("message", onMsg);
-    frame.src = url;
-    document.body.appendChild(frame);
-  });
-  return mintTokens({ grantType: "authorization_code", code, codeVerifier: verifier }, "member");
+  location.assign(url);
 }
 
 async function finish(raw) {
@@ -105,9 +95,9 @@ async function finish(raw) {
   if (state === "SUCCESS") {
     pendingStateToken = null;
     if (!raw.sessionToken) return fail("Wix didn't return a session. Try again.");
-    setTokens(await tokensForSession(raw.sessionToken));
     try { localStorage.removeItem("sc_dash"); } catch {}
-    return { state: "SUCCESS" };
+    await redirectWithSession(raw.sessionToken);
+    return { state: "REDIRECTING" };
   }
   if (raw?.stateToken) pendingStateToken = raw.stateToken;
   if (state === "REQUIRE_EMAIL_VERIFICATION") return { state: "EMAIL_VERIFICATION_REQUIRED" };

@@ -54,7 +54,7 @@ export async function challengeFor(verifier) {
   }
   return b64url(sha256(data));
 }
-function save(data) {
+export function save(data) {
   const v = JSON.stringify(data);
   try { localStorage.setItem(KEY, v); } catch {}
   try { sessionStorage.setItem(KEY, v); } catch {}
