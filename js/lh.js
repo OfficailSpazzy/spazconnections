@@ -118,21 +118,33 @@ const PAUSE = '<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColo
 
 function soundHtml(snd, preview) {
   if (!snd || !snd.url) return "";
-  const title = esc(snd.title || (snd.type === "youtube" ? "YouTube" : "My sound"));
+  const title = snd.title ? '<div class="snd-cap">' + esc(snd.title) + "</div>" : "";
+  const muted = !!snd.muted;
   if (snd.type === "youtube") {
     const id = youtubeId(snd.url);
     if (!id) return "";
     if (preview) {
-      return '<div class="snd yt"><img src="https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt=""><span class="yt-play">' + PLAY + "</span></div>";
+      return '<div class="vid"><div class="snd yt"><img src="https://i.ytimg.com/vi/' + id + '/hqdefault.jpg" alt="">'
+        + '<span class="yt-play">' + PLAY + "</span>" + (muted ? '<span class="vid-badge">Muted</span>' : "") + "</div>" + title + "</div>";
     }
-    return '<div class="snd yt"><iframe src="https://www.youtube-nocookie.com/embed/' + id + '?playsinline=1&rel=0" title="' + title + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>';
+    const q = muted ? "autoplay=1&mute=1&loop=1&playlist=" + id + "&playsinline=1&rel=0" : "playsinline=1&rel=0";
+    return '<div class="vid"><div class="snd yt"><iframe src="https://www.youtube-nocookie.com/embed/' + id + "?" + q + '" title="' + esc(snd.title || "Video") + '" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen loading="lazy"></iframe></div>' + title + "</div>";
   }
   const src = safeUrl(snd.url);
   if (!src) return "";
+  if (snd.kind === "gif") {
+    return '<div class="vid"><div class="snd gif"><img src="' + esc(src) + '" alt="' + esc(snd.title || "") + '"></div>' + title + "</div>";
+  }
+  if (snd.kind === "video") {
+    const attrs = muted ? " autoplay muted loop playsinline" : (preview ? " muted playsinline" : " controls playsinline");
+    return '<div class="vid"><div class="snd video"><video src="' + esc(src) + '#t=0.1" preload="metadata"' + attrs + "></video>"
+      + (muted || preview ? "" : "") + "</div>" + title + "</div>";
+  }
+  // Older uploads: audio files keep the compact player.
   const cover = snd.cover && safeUrl(snd.cover);
   const btn = '<button type="button" class="snd-btn" aria-label="Play">' + PLAY + "</button>";
   return '<div class="snd file">' + (cover ? '<div class="snd-art"><img src="' + esc(cover) + '" alt="">' + btn + "</div>" : btn)
-    + '<div class="snd-meta"><b>' + title + '</b><div class="snd-bar"><i></i></div></div>'
+    + '<div class="snd-meta"><b>' + esc(snd.title || "My sound") + '</b><div class="snd-bar"><i></i></div></div>'
     + (preview ? "" : '<audio preload="none" src="' + esc(src) + '"></audio>') + "</div>";
 }
 

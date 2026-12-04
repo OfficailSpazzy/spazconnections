@@ -24,7 +24,7 @@ async function shrinkImage(file, size = 512) {
 function guessType(file) {
   if (file.type) return file.type;
   const ext = (file.name.split(".").pop() || "").toLowerCase();
-  return { mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "video/mp4", wav: "audio/wav", gif: "image/gif", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" }[ext] || "application/octet-stream";
+  return { mov: "video/quicktime", mp3: "audio/mpeg", m4a: "audio/mp4", mp4: "video/mp4", wav: "audio/wav", gif: "image/gif", png: "image/png", jpg: "image/jpeg", jpeg: "image/jpeg", webp: "image/webp" }[ext] || "application/octet-stream";
 }
 
 async function put(file, mimeType) {
@@ -48,6 +48,21 @@ export async function uploadImage(file, size = 512) {
   if (file.size > MAX_IMAGE) throw new Error("That picture is over 10 MB. Pick a smaller one.");
   const small = await shrinkImage(file, size);
   return put(small, small.type || type);
+}
+
+/** Video player upload: a video (MP4/MOV) or a GIF. Returns { url, kind }. */
+export async function uploadVideoOrGif(file) {
+  if (!file) throw new Error("Pick a file first.");
+  const type = guessType(file);
+  if (type === "image/gif") {
+    if (file.size > MAX_IMAGE) throw new Error("That GIF is over 10 MB. Pick a smaller one.");
+    return { url: await put(file, type), kind: "gif" };
+  }
+  if (type.startsWith("video/")) {
+    if (file.size > 50 * 1024 * 1024) throw new Error("That video is over 50 MB. Trim it or pick a shorter one.");
+    return { url: await put(file, type), kind: "video" };
+  }
+  throw new Error("Pick a video (MP4) or a GIF.");
 }
 
 export async function uploadSound(file) {

@@ -2,10 +2,10 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=11";
+} from "/js/lh.js?v=13";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
-import { uploadImage, uploadSound } from "/js/upload.js?v=9";
+import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -123,7 +123,7 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 function renderPanel() {
   const panel = $("panel");
   if (tab === "settings") panel.innerHTML = settingsHtml();
-  else if (tab === "sound") panel.innerHTML = soundSection("sound") + soundSection("music");
+  else if (tab === "sound") panel.innerHTML = videoSection() + soundSection("music");
   else if (tab === "links") panel.innerHTML = linksHtml();
   else panel.innerHTML = lookHtml();
 }
@@ -142,6 +142,29 @@ function avatarPreview() {
   return draft.avatar && safeUrl(draft.avatar)
     ? '<img class="av-prev" src="' + esc(safeUrl(draft.avatar)) + '" alt="">'
     : '<div class="av-prev">' + esc(name.trim().charAt(0).toUpperCase() || "?") + "</div>";
+}
+
+function videoSection() {
+  const v = draft.sound || { type: "none" };
+  const type = v.url ? v.type : (v.type || "none");
+  const seg = [["none", "None"], ["file", "Upload video / GIF"], ["youtube", "YouTube link"]]
+    .map(([k, l]) => '<button type="button" data-sndkey="sound" data-sndtype="' + k + '" aria-selected="' + (type === k) + '">' + l + "</button>").join("");
+  let body = "";
+  if (type === "file") {
+    const what = v.kind === "gif" ? "GIF uploaded ✓" : v.kind === "video" ? "Video uploaded ✓" : v.url ? "Uploaded ✓" : "MP4 video (up to 50 MB) or a GIF";
+    body = '<div class="up-row"><label class="btn sm ghost" for="vidFile">' + (v.url ? "Replace" : "Choose file") + '</label><input id="vidFile" type="file" accept="video/*,image/gif,.mp4,.mov,.gif" hidden>'
+      + '<span class="hint" id="vidStatus">' + what + "</span></div>";
+  } else if (type === "youtube") {
+    const bad = v.url && !youtubeId(v.url);
+    body = '<input class="inp snd-yt' + (bad ? " bad" : "") + '" data-ytkey="sound" placeholder="https://youtube.com/watch?v=…" value="' + esc(v.type === "youtube" ? v.url : "") + '">'
+      + '<span class="hint">Paste a YouTube link. The video shows on your page.</span>';
+  }
+  const extra = type === "none" ? "" :
+    '<div class="field" style="margin:12px 0 0"><label>Title</label><input class="inp snd-title" data-titlekey="sound" maxlength="60" placeholder="Shown under the video" value="' + esc(v.title || "") + '"></div>'
+    + (v.kind === "gif" && type === "file" ? "" :
+      '<label class="toggle" style="margin-top:12px">Muted (plays on its own, on repeat, no sound)<input type="checkbox" id="vidMuted"' + (v.muted ? " checked" : "") + "></label>"
+      + '<span class="hint" style="display:block;margin-top:6px">' + (v.muted ? "Visitors can unmute it from the player." : "Visitors tap play to watch with sound.") + "</span>");
+  return '<div class="card"><p class="sec">Video player</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + extra + "</div>";
 }
 
 function soundSection(key) {
@@ -307,6 +330,7 @@ panel.addEventListener("click", (e) => {
 });
 
 // Uploads, sound and background controls.
+function r0(f) { return (f.type === "image/gif" || /\.gif$/i.test(f.name)) ? "GIF uploaded." : "Video uploaded."; }
 async function doUpload(statusId, fn, apply, okMsg) {
   const st = $(statusId);
   if (st) st.textContent = "Uploading…";
@@ -326,6 +350,10 @@ panel.addEventListener("change", (e) => {
   if (!f) return;
   if (el.id === "avFile") doUpload("avStatus", () => uploadImage(f, 512), (url) => { draft.avatar = url; }, "Picture uploaded.");
   else if (el.id === "coverFile") doUpload("coverStatus", () => uploadImage(f, 512), (url) => { draft.sound = Object.assign({}, draft.sound, { cover: url }); }, "Cover uploaded.");
+  else if (el.id === "vidFile") doUpload("vidStatus", () => uploadVideoOrGif(f), (r) => {
+    const cur = draft.sound || {};
+    draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "", muted: !!cur.muted };
+  }, r0(f));
   else if (el.id === "bgFile") doUpload("bgStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { bgImage: url }); }, "Background uploaded.");
   else if (el.dataset.upkey) {
     const key = el.dataset.upkey;
@@ -345,6 +373,10 @@ panel.addEventListener("input", (e) => {
   } else if (el.dataset.titlekey) {
     const key = el.dataset.titlekey;
     draft[key] = Object.assign({}, draft[key] || {}, { title: el.value });
+    touch();
+  } else if (el.id === "vidMuted") {
+    draft.sound = Object.assign({}, draft.sound || {}, { muted: el.checked });
+    renderPanel();
     touch();
   } else if (el.id === "bgDim") {
     draft.theme = Object.assign({}, draft.theme, { bgDim: el.checked });
