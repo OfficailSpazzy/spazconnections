@@ -2,7 +2,7 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=15";
+} from "/js/lh.js?v=16";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -161,6 +161,8 @@ function videoSection() {
   }
   const extra = type === "none" ? "" :
     '<div class="field" style="margin:12px 0 0"><label>Title</label><input class="inp snd-title" data-titlekey="sound" maxlength="60" placeholder="Shown under the video" value="' + esc(v.title || "") + '"></div>'
+    + '<label class="toggle" style="margin-top:12px">Match page background to the ' + (v.kind === "gif" ? "GIF" : "video") + '<input type="checkbox" id="vidMatch"' + (v.matchBg ? " checked" : "") + "></label>"
+    + '<span class="hint" style="display:block;margin-top:6px">Paints your page the colour around the edges so you can\'t see where it ends. Overrides your theme background.</span>'
     + (v.kind === "gif" && type === "file" ? "" : '<span class="hint" style="display:block;margin-top:8px">Plays when your page opens. Sound comes on with the visitor\'s first tap, and they can mute it from the player.</span>');
   return '<div class="card"><p class="sec">Video player</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + extra + "</div>";
 }
@@ -350,7 +352,7 @@ panel.addEventListener("change", (e) => {
   else if (el.id === "coverFile") doUpload("coverStatus", () => uploadImage(f, 512), (url) => { draft.sound = Object.assign({}, draft.sound, { cover: url }); }, "Cover uploaded.");
   else if (el.id === "vidFile") doUpload("vidStatus", () => uploadVideoOrGif(f), (r) => {
     const cur = draft.sound || {};
-    draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "" };
+    draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "", matchBg: !!cur.matchBg };
   }, r0(f));
   else if (el.id === "bgFile") doUpload("bgStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { bgImage: url }); }, "Background uploaded.");
   else if (el.dataset.upkey) {
@@ -365,12 +367,15 @@ panel.addEventListener("input", (e) => {
   const el = e.target;
   if (el.dataset.ytkey) {
     const key = el.dataset.ytkey;
-    draft[key] = { type: "youtube", url: el.value.trim(), title: (draft[key] && draft[key].title) || "" };
+    draft[key] = { type: "youtube", url: el.value.trim(), title: (draft[key] && draft[key].title) || "", matchBg: !!(draft[key] && draft[key].matchBg) };
     el.classList.toggle("bad", !!el.value.trim() && !youtubeId(el.value));
     touch();
   } else if (el.dataset.titlekey) {
     const key = el.dataset.titlekey;
     draft[key] = Object.assign({}, draft[key] || {}, { title: el.value });
+    touch();
+  } else if (el.id === "vidMatch") {
+    draft.sound = Object.assign({}, draft.sound || {}, { matchBg: el.checked });
     touch();
   } else if (el.id === "bgDim") {
     draft.theme = Object.assign({}, draft.theme, { bgDim: el.checked });
@@ -391,7 +396,7 @@ panel.addEventListener("click", (e) => {
   else if (b.dataset.sndtype) {
     const key = b.dataset.sndkey, t = b.dataset.sndtype;
     const cur = draft[key] || {};
-    draft[key] = t === "none" ? null : (cur.type === t ? cur : { type: t, url: "", title: cur.title || "", cover: cur.cover || "" });
+    draft[key] = t === "none" ? null : (cur.type === t ? cur : { type: t, url: "", title: cur.title || "", cover: cur.cover || "", matchBg: !!cur.matchBg });
   } else return;
   renderPanel();
   touch();

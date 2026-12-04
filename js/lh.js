@@ -305,6 +305,75 @@ export function wireMusic(el, m) {
   });
 }
 
+// Average colour around the edges of an image or video frame (for "match background").
+const edgeCache = new Map();
+function edgeColorOf(source, w, h) {
+  const c = document.createElement("canvas");
+  c.width = 48; c.height = 48;
+  const g = c.getContext("2d", { willReadFrequently: true });
+  g.drawImage(source, 0, 0, 48, 48);
+  const d = g.getImageData(0, 0, 48, 48).data;
+  let r = 0, gg = 0, b = 0, n = 0;
+  for (let y = 0; y < 48; y++) for (let x = 0; x < 48; x++) {
+    if (x > 1 && x < 46 && y > 1 && y < 46) continue;
+    const i = (y * 48 + x) * 4;
+    if (d[i + 3] < 20) continue;
+    r += d[i]; gg += d[i + 1]; b += d[i + 2]; n++;
+  }
+  if (!n) return null;
+  return [Math.round(r / n), Math.round(gg / n), Math.round(b / n)];
+}
+function sampleEdges(url, isVideo) {
+  if (edgeCache.has(url)) return edgeCache.get(url);
+  const p = new Promise((resolve) => {
+    const done = (v) => resolve(v);
+    setTimeout(() => done(null), 8000);
+    try {
+      if (isVideo) {
+        const v = document.createElement("video");
+        v.crossOrigin = "anonymous";
+        v.muted = true;
+        v.playsInline = true;
+        v.preload = "auto";
+        v.src = url + "#t=0.1";
+        v.addEventListener("loadeddata", () => { try { done(edgeColorOf(v)); } catch { done(null); } }, { once: true });
+        v.addEventListener("error", () => done(null), { once: true });
+      } else {
+        const img = new Image();
+        img.crossOrigin = "anonymous";
+        img.onload = () => { try { done(edgeColorOf(img)); } catch { done(null); } };
+        img.onerror = () => done(null);
+        img.src = url;
+      }
+    } catch { done(null); }
+  });
+  edgeCache.set(url, p);
+  return p;
+}
+function matchSource(snd) {
+  if (!snd || !snd.url || !snd.matchBg) return null;
+  if (snd.type === "youtube") { const id = youtubeId(snd.url); return id ? { url: "https://i.ytimg.com/vi/" + id + "/mqdefault.jpg", video: false } : null; }
+  const u = safeUrl(snd.url);
+  if (!u) return null;
+  return { url: u, video: snd.kind === "video" };
+}
+function applyMatch(el, snd) {
+  const src = matchSource(snd);
+  if (!src) return;
+  const key = src.url;
+  el.dataset.matchKey = key;
+  sampleEdges(src.url, src.video).then((rgb) => {
+    if (!rgb && snd.type === "youtube") rgb = [0, 0, 0];
+    if (!rgb || el.dataset.matchKey !== key) return;
+    const col = "rgb(" + rgb.join(",") + ")";
+    const light = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) > 150;
+    el.style.background = col;
+    el.style.setProperty("--p-text", light ? "#111111" : "#ffffff");
+    el.querySelectorAll(".snd.video,.snd.gif,.snd.yt").forEach((x) => { x.style.background = col; x.style.borderRadius = "0"; });
+    if (el.id === "page") document.body.style.background = col;
+  });
+}
+
 export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
@@ -331,6 +400,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (items ? '<div class="links">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
     + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
     + musicHtml(p.music, preview);
+  if (p.sound && p.sound.matchBg) applyMatch(el, p.sound); else delete el.dataset.matchKey;
 }
 
 export function pageUrl(username) {
