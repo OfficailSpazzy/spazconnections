@@ -357,21 +357,47 @@ function matchSource(snd) {
   if (!u) return null;
   return { url: u, video: snd.kind === "video" };
 }
-function applyMatch(el, snd) {
-  const src = matchSource(snd);
-  if (!src) return;
-  const key = src.url;
-  el.dataset.matchKey = key;
-  sampleEdges(src.url, src.video).then((rgb) => {
-    if (!rgb && snd.type === "youtube") rgb = [0, 0, 0];
-    if (!rgb || el.dataset.matchKey !== key) return;
-    const col = "rgb(" + rgb.join(",") + ")";
-    const light = (0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2]) > 150;
-    el.style.background = col;
-    el.style.setProperty("--p-text", light ? "#111111" : "#ffffff");
-    el.querySelectorAll(".snd.video,.snd.gif,.snd.yt").forEach((x) => { x.style.background = col; x.style.borderRadius = "0"; });
-    if (el.id === "page") document.body.style.background = col;
-  });
+// "TV backlight": a big blurred live copy of the GIF/video sits behind the page, so every part of
+// the background glows with the colours of the picture as it plays.
+function applyBacklight(el, snd) {
+  const old = el.querySelector(":scope > .ambi");
+  if (old) old.remove();
+  if (el._ambiStop) { el._ambiStop(); el._ambiStop = null; }
+  if (!snd || !snd.url || !snd.matchBg) { el.classList.remove("has-ambi"); return; }
+  const layer = document.createElement("div");
+  layer.className = "ambi" + (el.id === "page" ? " fixed" : "");
+  layer.setAttribute("aria-hidden", "true");
+  if (snd.type === "youtube") {
+    const id = youtubeId(snd.url);
+    if (!id) return;
+    const img = document.createElement("img");
+    img.src = "https://i.ytimg.com/vi/" + id + "/hqdefault.jpg";
+    img.alt = "";
+    layer.appendChild(img);
+  } else if (snd.kind === "gif") {
+    const img = document.createElement("img");
+    img.src = safeUrl(snd.url);
+    img.alt = "";
+    layer.appendChild(img);
+  } else if (snd.kind === "video") {
+    const cv = document.createElement("canvas");
+    cv.width = 64; cv.height = 36;
+    layer.appendChild(cv);
+    const g = cv.getContext("2d");
+    let raf = 0, alive = true;
+    const tick = () => {
+      if (!alive) return;
+      const v = el.querySelector(".snd.video video");
+      if (v && v.readyState >= 2) { try { g.drawImage(v, 0, 0, cv.width, cv.height); } catch {} }
+      raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    el._ambiStop = () => { alive = false; cancelAnimationFrame(raf); };
+  } else {
+    return;
+  }
+  el.classList.add("has-ambi");
+  el.insertBefore(layer, el.firstChild);
 }
 
 export function renderPage(el, p, { preview = false } = {}) {
@@ -400,7 +426,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (items ? '<div class="links">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
     + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
     + musicHtml(p.music, preview);
-  if (p.sound && p.sound.matchBg) applyMatch(el, p.sound); else delete el.dataset.matchKey;
+  applyBacklight(el, p.sound);
 }
 
 export function pageUrl(username) {

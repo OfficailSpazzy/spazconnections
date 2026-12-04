@@ -2,7 +2,7 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=16";
+} from "/js/lh.js?v=17";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -161,8 +161,8 @@ function videoSection() {
   }
   const extra = type === "none" ? "" :
     '<div class="field" style="margin:12px 0 0"><label>Title</label><input class="inp snd-title" data-titlekey="sound" maxlength="60" placeholder="Shown under the video" value="' + esc(v.title || "") + '"></div>'
-    + '<label class="toggle" style="margin-top:12px">Match page background to the ' + (v.kind === "gif" ? "GIF" : "video") + '<input type="checkbox" id="vidMatch"' + (v.matchBg ? " checked" : "") + "></label>"
-    + '<span class="hint" style="display:block;margin-top:6px">Paints your page the colour around the edges so you can\'t see where it ends. Overrides your theme background.</span>'
+    + '<label class="toggle" style="margin-top:12px">Backlight: page glows with the ' + (v.kind === "gif" ? "GIF" : "video") + '\'s colours<input type="checkbox" id="vidMatch"' + (v.matchBg ? " checked" : "") + "></label>"
+    + '<span class="hint" style="display:block;margin-top:6px">Like TV backlighting: the background lights up with the colours on screen and changes as it plays. Overrides your theme background.</span>'
     + (v.kind === "gif" && type === "file" ? "" : '<span class="hint" style="display:block;margin-top:8px">Plays when your page opens. Sound comes on with the visitor\'s first tap, and they can mute it from the player.</span>');
   return '<div class="card"><p class="sec">Video player</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + extra + "</div>";
 }
