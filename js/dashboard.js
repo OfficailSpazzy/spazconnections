@@ -2,7 +2,7 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=13";
+} from "/js/lh.js?v=14";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -161,9 +161,7 @@ function videoSection() {
   }
   const extra = type === "none" ? "" :
     '<div class="field" style="margin:12px 0 0"><label>Title</label><input class="inp snd-title" data-titlekey="sound" maxlength="60" placeholder="Shown under the video" value="' + esc(v.title || "") + '"></div>'
-    + (v.kind === "gif" && type === "file" ? "" :
-      '<label class="toggle" style="margin-top:12px">Muted (plays on its own, on repeat, no sound)<input type="checkbox" id="vidMuted"' + (v.muted ? " checked" : "") + "></label>"
-      + '<span class="hint" style="display:block;margin-top:6px">' + (v.muted ? "Visitors can unmute it from the player." : "Visitors tap play to watch with sound.") + "</span>");
+    + (v.kind === "gif" && type === "file" ? "" : '<span class="hint" style="display:block;margin-top:8px">Plays when your page opens. Sound comes on with the visitor\'s first tap, and they can mute it from the player.</span>');
   return '<div class="card"><p class="sec">Video player</p><div class="seg" style="margin-bottom:14px">' + seg + "</div>" + body + extra + "</div>";
 }
 
@@ -171,12 +169,12 @@ function soundSection(key) {
   const isMusic = key === "music";
   const snd = draft[key] || { type: "none" };
   const type = snd.url ? snd.type : (snd.type || "none");
-  const seg = [["none", "None"], ["file", "Upload MP3/MP4"], ["youtube", "YouTube link"]]
+  const seg = [["none", "None"], ["file", "Upload song"], ["youtube", "YouTube link"]]
     .map(([k, l]) => '<button type="button" data-sndkey="' + key + '" data-sndtype="' + k + '" aria-selected="' + (type === k) + '">' + l + "</button>").join("");
   let body = "";
   if (type === "file") {
     body = '<div class="up-row"><label class="btn sm ghost" for="' + key + 'File">' + (snd.url ? "Replace file" : "Choose file") + '</label><input id="' + key + 'File" data-upkey="' + key + '" class="snd-file" type="file" accept="audio/*,video/mp4,.mp3,.mp4,.m4a,.wav" hidden>'
-      + '<span class="hint" id="' + key + 'Status">' + (snd.url ? "File uploaded ✓" : "MP3 or MP4, up to 25 MB") + "</span></div>";
+      + '<span class="hint" id="' + key + 'Status">' + (snd.url ? "Song uploaded ✓" : "Audio file (like an MP3), up to 25 MB") + "</span></div>";
     if (!isMusic) {
       body += '<div class="field" style="margin:14px 0 0"><label>Cover (photo or GIF)</label><div class="av-row">'
         + (snd.cover ? '<img class="cover-prev" src="' + esc(snd.cover) + '" alt="">' : '<div class="cover-prev"></div>')
@@ -352,7 +350,7 @@ panel.addEventListener("change", (e) => {
   else if (el.id === "coverFile") doUpload("coverStatus", () => uploadImage(f, 512), (url) => { draft.sound = Object.assign({}, draft.sound, { cover: url }); }, "Cover uploaded.");
   else if (el.id === "vidFile") doUpload("vidStatus", () => uploadVideoOrGif(f), (r) => {
     const cur = draft.sound || {};
-    draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "", muted: !!cur.muted };
+    draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "" };
   }, r0(f));
   else if (el.id === "bgFile") doUpload("bgStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { bgImage: url }); }, "Background uploaded.");
   else if (el.dataset.upkey) {
@@ -373,10 +371,6 @@ panel.addEventListener("input", (e) => {
   } else if (el.dataset.titlekey) {
     const key = el.dataset.titlekey;
     draft[key] = Object.assign({}, draft[key] || {}, { title: el.value });
-    touch();
-  } else if (el.id === "vidMuted") {
-    draft.sound = Object.assign({}, draft.sound || {}, { muted: el.checked });
-    renderPanel();
     touch();
   } else if (el.id === "bgDim") {
     draft.theme = Object.assign({}, draft.theme, { bgDim: el.checked });

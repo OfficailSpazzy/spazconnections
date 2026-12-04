@@ -1,4 +1,4 @@
-import { renderPage, wireSound, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=13";
+import { renderPage, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=14";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);
@@ -24,6 +24,7 @@ async function load() {
     document.getElementById("fonts").href = FONT_LINK;
     renderPage(el, p);
     wireSound(el);
+    wireVideo(el);
     wireMusic(el, p.music);
     document.body.style.background = getComputedStyle(el).getPropertyValue("--p-bg");
     const name = p.displayName || "@" + p.username;
