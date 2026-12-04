@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SpazConnections — all your links, one page</title>
+<meta name="description" content="SpazConnections puts every social account you have on one clean, customizable page with a link you can share anywhere.">
+<meta property="og:title" content="SpazConnections — all your links, one page">
+<meta property="og:description" content="One link for all your socials. Free, clean, fully customizable.">
+<meta property="og:type" content="website">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css">
+<style>
+.hero{display:grid;grid-template-columns:1.1fr .9fr;gap:48px;align-items:center;padding:40px max(4vw,16px) 64px;max-width:1180px;margin:0 auto}
+.hero h1{font-size:clamp(40px,6.4vw,76px);font-weight:800;letter-spacing:-.035em}
+.hero h1 em{font-style:normal;color:var(--hi)}
+.lede{font-size:18px;line-height:1.5;color:var(--mute);max-width:520px;margin:20px 0 28px}
+.claim{display:flex;align-items:center;background:#fff;border:1.5px solid var(--line);border-radius:999px;padding:6px 6px 6px 18px;max-width:480px}
+.claim span{font-weight:700;color:var(--mute);white-space:nowrap}
+.claim input{flex:1;min-width:60px;border:0;outline:0;padding:10px 4px;background:transparent;font-weight:700}
+.phone{justify-self:center;width:min(330px,100%);height:600px;border-radius:44px;border:10px solid #111;overflow:hidden;background:#111;box-shadow:0 30px 80px rgba(20,10,60,.25)}
+.phone .lh{height:100%;overflow:auto}
+.feat{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;max-width:1180px;margin:0 auto;padding:0 max(4vw,16px) 72px}
+.feat div{background:#fff;border:1px solid var(--line);border-radius:20px;padding:24px}
+.feat h3{font-size:18px;margin-bottom:8px}
+.feat p{margin:0;color:var(--mute);line-height:1.5}
+@media (max-width:860px){.hero{grid-template-columns:1fr;padding-top:16px}.feat{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html">Spaz<span>Connections</span></a>
+  <nav id="session"></nav>
+</header>
+<main>
+  <section class="hero">
+    <div>
+      <h1>All your socials.<br><em>One link.</em></h1>
+      <p class="lede">Build one clean page with every account you have, then drop that link in your bio anywhere. Pick a theme, change colors, fonts and buttons, and update it whenever you want.</p>
+      <form class="claim" id="claim">
+        <span id="claimPrefix">spazconnections.com/</span>
+        <input id="claimName" type="text" placeholder="yourname" aria-label="Choose a username" autocomplete="off" autocapitalize="none" spellcheck="false">
+        <button class="btn hi" type="submit">Claim it</button>
+      </form>
+      <p class="msg err" id="claimMsg"></p>
+    </div>
+    <div class="phone"><div class="lh" id="demo"></div></div>
+  </section>
+  <section class="feat">
+    <div><h3>Every platform</h3><p>Instagram, TikTok, YouTube, X, Twitch, Discord, Snapchat, Spotify, Steam, Kick and any other link.</p></div>
+    <div><h3>Your style</h3><p>8 themes, your own colors, 5 fonts and 3 button shapes, with a live preview while you edit.</p></div>
+    <div><h3>Your own URL</h3><p>Pick your username and change it any time. Your page stays online and loads fast on every phone.</p></div>
+  </section>
+</main>
+<script type="module" src="/js/home.js"></script>
+</body>
+</html>

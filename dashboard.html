@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dashboard — SpazConnections</title>
+<meta name="description" content="Edit your SpazConnections page.">
+<meta name="robots" content="noindex">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css">
+<style>
+.shell{display:grid;grid-template-columns:minmax(0,1fr) 360px;gap:28px;max-width:1180px;margin:0 auto;padding:8px max(4vw,16px) 120px}
+.urlbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#fff;border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:16px}
+.urlbar a{font-weight:700;color:var(--hi);word-break:break-all;flex:1;min-width:180px}
+.tabs{display:flex;gap:6px;margin-bottom:16px;overflow:auto}
+.tabs button{border:0;background:#ebe9e3;padding:10px 16px;border-radius:999px;font-weight:700;cursor:pointer;color:var(--mute);white-space:nowrap}
+.tabs button[aria-selected="true"]{background:var(--ink);color:#fff}
+.lrow{display:grid;grid-template-columns:auto 130px 1fr auto;gap:8px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;margin-bottom:10px}
+.lrow .lbl{grid-column:2/4}
+.lrow .tools{display:flex;gap:4px;grid-row:1/3;grid-column:4;flex-direction:column}
+.lrow .tools button,.mv{border:1px solid var(--line);background:#fff;border-radius:8px;width:34px;height:30px;cursor:pointer;font-weight:700}
+.lrow .grip{grid-row:1/3;display:flex;flex-direction:column;gap:4px}
+.lrow.off{opacity:.55}
+.lrow select,.lrow input{padding:9px 10px;border-radius:10px}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;margin:0 6px 8px 0;cursor:pointer;font-weight:600;font-size:14px}
+.presets{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:10px;margin-bottom:18px}
+.preset{height:84px;border-radius:14px;border:2px solid transparent;cursor:pointer;display:flex;align-items:flex-end;padding:8px;font-weight:700;font-size:13px}
+.preset[aria-pressed="true"]{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi2)}
+.opts{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+.opt{border:1.5px solid var(--line);background:#fff;border-radius:12px;padding:10px 14px;cursor:pointer;font-weight:600}
+.opt[aria-pressed="true"]{border-color:var(--hi);background:#f1edff}
+.colors{display:grid;grid-template-columns:repeat(2,1fr);gap:10px;margin-bottom:10px}
+.colors label{display:flex;align-items:center;justify-content:space-between;gap:8px;background:#fff;border:1px solid var(--line);border-radius:12px;padding:8px 12px;font-weight:600;font-size:14px}
+.colors input[type=color]{width:40px;height:30px;border:0;background:none;padding:0;cursor:pointer}
+h2.sec{font-size:15px;margin:6px 0 10px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.side{position:sticky;top:12px;align-self:start}
+.phone{width:100%;height:640px;border-radius:40px;border:10px solid #111;overflow:hidden;background:#111}
+.phone .lh{height:100%;overflow:auto}
+.savebar{position:fixed;left:0;right:0;bottom:0;background:#fff;border-top:1px solid var(--line);padding:12px max(4vw,16px);display:flex;align-items:center;justify-content:flex-end;gap:12px;transform:translateY(100%);transition:transform .2s;z-index:20}
+.savebar.show{transform:none}
+.savebar span{margin-right:auto;font-weight:600;color:var(--mute)}
+#gate{text-align:center;padding:80px 16px}
+.check{display:flex;align-items:center;gap:8px;font-weight:600;margin:4px 0 14px}
+@media (max-width:900px){.shell{grid-template-columns:1fr}.side{position:static;order:-1}.phone{height:520px;max-width:330px;margin:0 auto}.lrow{grid-template-columns:auto 1fr auto}.lrow select{grid-column:2}.lrow .url{grid-column:2}.lrow .lbl{grid-column:2}.lrow .tools{grid-row:1/4;grid-column:3}.lrow .grip{grid-row:1/4}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html">Spaz<span>Connections</span></a>
+  <nav id="session"></nav>
+</header>
+<div id="gate"><span class="skel"></span></div>
+<main class="shell" id="app" hidden>
+  <section>
+    <div class="urlbar">
+      <strong>Your link:</strong>
+      <a id="myUrl" href="#" target="_blank" rel="noopener"></a>
+      <button class="btn sm ghost" id="copyBtn" type="button">Copy</button>
+    </div>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" data-tab="profile" aria-selected="true">Profile</button>
+      <button type="button" role="tab" data-tab="links" aria-selected="false">Links</button>
+      <button type="button" role="tab" data-tab="look" aria-selected="false">Appearance</button>
+    </div>
+    <div id="panel"></div>
+  </section>
+  <aside class="side">
+    <div class="phone"><div class="lh" id="preview"></div></div>
+  </aside>
+</main>
+<div class="savebar" id="savebar">
+  <span id="saveText">You have unsaved changes</span>
+  <button class="btn ghost sm" id="discardBtn" type="button">Discard</button>
+  <button class="btn hi" id="saveBtn" type="button">Save</button>
+</div>
+<script type="module" src="/js/dashboard.js"></script>
+</body>
+</html>
