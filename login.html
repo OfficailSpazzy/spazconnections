@@ -6,26 +6,26 @@
 <title>Log in — SpazConnections</title>
 <meta name="description" content="Log in or create your free SpazConnections account.">
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;800&display=swap">
+<meta name="theme-color" content="#fafaf9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/app.css">
 <style>
-.wrap{max-width:420px;margin:24px auto 64px;padding:0 16px}
-.tabs{display:flex;background:#ebe9e3;border-radius:999px;padding:4px;margin-bottom:20px}
-.tabs button{flex:1;border:0;background:transparent;padding:10px;border-radius:999px;font-weight:700;cursor:pointer;color:var(--mute)}
-.tabs button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.wrap{max-width:400px;margin:0 auto;padding:48px 16px 64px}
+.wrap h1{font-size:26px;font-weight:700;margin-bottom:6px}
+.sub{color:var(--mute);margin-bottom:24px}
+.seg{margin-bottom:24px}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-h1{font-size:28px;margin-bottom:6px}
-.sub{color:var(--mute);margin:0 0 20px}
-.wide{width:100%}
+.wide{width:100%;margin-top:4px}
+.legal{text-align:center;font-size:13px;color:var(--mute);margin-top:20px}
 </style>
 </head>
 <body>
-<header class="top"><a class="logo" href="/index.html">Spaz<span>Connections</span></a></header>
+<header class="top"><a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a></header>
 <main class="wrap">
+  <h1 id="title">Welcome back</h1>
+  <p class="sub" id="sub">Log in to edit your page.</p>
   <div class="card">
-    <h1 id="title">Welcome back</h1>
-    <p class="sub" id="sub">Log in to edit your page.</p>
-    <div class="tabs" role="tablist">
+    <div class="seg" role="tablist">
       <button type="button" role="tab" id="tabIn" aria-selected="true">Log in</button>
       <button type="button" role="tab" id="tabUp" aria-selected="false">Sign up</button>
     </div>
@@ -34,7 +34,7 @@ h1{font-size:28px;margin-bottom:6px}
         <div class="field"><label for="first">First name</label><input class="inp" id="first" autocomplete="given-name"></div>
         <div class="field"><label for="last">Last name</label><input class="inp" id="last" autocomplete="family-name"></div>
       </div>
-      <div class="field"><label for="email">Email</label><input class="inp" id="email" type="email" autocomplete="email" required></div>
+      <div class="field"><label for="email">Email</label><input class="inp" id="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
       <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" required minlength="4"></div>
       <button class="btn hi wide" id="submit" type="submit">Log in</button>
       <p class="msg" id="msg" role="alert"></p>
@@ -45,6 +45,7 @@ h1{font-size:28px;margin-bottom:6px}
       <p class="msg" id="vmsg" role="alert"></p>
     </form>
   </div>
+  <p class="legal">Your page is free, forever.</p>
 </main>
 <script type="module" src="/js/login.js"></script>
 </body>

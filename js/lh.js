@@ -119,8 +119,8 @@ export function renderPage(el, p, { preview = false } = {}) {
     const pl = PLATFORMS[l.type] || PLATFORMS.link;
     const label = l.label || pl.name;
     return '<a class="lk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
-      + '<span class="ic" style="background:' + pl.color + '">' + esc(pl.name.charAt(0)) + "</span>"
-      + '<span class="tx">' + esc(label) + '</span><span class="ar">&rsaquo;</span></a>';
+      + '<span class="ic" aria-hidden="true">' + esc(pl.name.charAt(0)) + "</span>"
+      + '<span class="tx">' + esc(label) + "</span></a>";
   }).join("");
   el.innerHTML = av
     + "<h1>" + esc(name) + "</h1>"

@@ -97,49 +97,63 @@ function renderPanel() {
   else panel.innerHTML = lookHtml();
 }
 
+const ICON = {
+  up: '<svg class="i" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></svg>',
+  down: '<svg class="i" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></svg>',
+  eye: '<svg class="i" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg>',
+  eyeOff: '<svg class="i" viewBox="0 0 24 24"><path d="M9.9 4.2A10 10 0 0 1 12 4c6.5 0 10 7 10 7a17 17 0 0 1-2.2 3.2M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6"/><path d="m2 2 20 20"/><path d="M14.1 14.1a3 3 0 0 1-4.2-4.2"/></svg>',
+  trash: '<svg class="i" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/></svg>',
+  plus: '<svg class="i" viewBox="0 0 24 24" style="width:14px;height:14px"><path d="M12 5v14M5 12h14"/></svg>'
+};
+
 function profileHtml() {
   return '<div class="card">'
-    + '<div class="field"><label for="f-username">Username (your URL)</label><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"><small id="uhint" style="color:var(--mute)">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</small></div>"
+    + '<div class="field"><label for="f-username">Username</label><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
     + '<div class="field"><label for="f-displayName">Display name</label><input class="inp" id="f-displayName" data-k="displayName" maxlength="40" value="' + esc(draft.displayName) + '"></div>'
-    + '<div class="field"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200">' + esc(draft.bio) + "</textarea></div>"
-    + '<div class="field"><label for="f-avatar">Profile picture URL</label><input class="inp" id="f-avatar" data-k="avatar" placeholder="https://…/photo.jpg" value="' + esc(draft.avatar) + '"><small style="color:var(--mute)">Paste a link to an image. Leave empty to show your first initial.</small></div>'
+    + '<div class="field"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
+    + '<div class="field" style="margin-bottom:0"><label for="f-avatar">Profile picture</label><input class="inp" id="f-avatar" data-k="avatar" placeholder="Paste an image link" value="' + esc(draft.avatar) + '"><span class="hint">Leave empty to show your first initial.</span></div>'
     + "</div>";
 }
 
 function linksHtml() {
   const opts = (sel) => Object.entries(PLATFORMS).map(([k, v]) => '<option value="' + k + '"' + (k === sel ? " selected" : "") + ">" + esc(v.name) + "</option>").join("");
+  const n = draft.links.length;
   const rows = draft.links.map((l, i) => {
     const bad = l.url && !safeUrl(l.url);
-    return '<div class="lrow' + (l.on === false ? " off" : "") + '" data-i="' + i + '">'
-      + '<div class="grip"><button class="mv" type="button" data-act="up" aria-label="Move up">&uarr;</button><button class="mv" type="button" data-act="down" aria-label="Move down">&darr;</button></div>'
+    const hidden = l.on === false;
+    return '<div class="lrow' + (hidden ? " off" : "") + '" data-i="' + i + '">'
+      + '<div class="order"><button class="icon-btn" type="button" data-act="up" aria-label="Move up"' + (i === 0 ? " disabled" : "") + ">" + ICON.up + '</button><button class="icon-btn" type="button" data-act="down" aria-label="Move down"' + (i === n - 1 ? " disabled" : "") + ">" + ICON.down + "</button></div>"
+      + '<div class="fields">'
       + '<select class="inp" data-lk="type" aria-label="Platform">' + opts(l.type) + "</select>"
       + '<input class="inp url' + (bad ? " bad" : "") + '" data-lk="url" placeholder="' + esc((PLATFORMS[l.type] || PLATFORMS.link).base) + 'yourname" value="' + esc(l.url) + '" aria-label="Link URL">'
-      + '<div class="tools"><button type="button" data-act="toggle" aria-label="Show or hide">' + (l.on === false ? "&#9675;" : "&#9679;") + '</button><button type="button" data-act="del" aria-label="Delete">&times;</button></div>'
       + '<input class="inp lbl" data-lk="label" placeholder="Button text (optional)" value="' + esc(l.label) + '" aria-label="Button text">'
+      + "</div>"
+      + '<div class="tools"><button class="icon-btn" type="button" data-act="toggle" aria-label="' + (hidden ? "Show on page" : "Hide from page") + '" title="' + (hidden ? "Hidden" : "Visible") + '">' + (hidden ? ICON.eyeOff : ICON.eye) + '</button><button class="icon-btn danger" type="button" data-act="del" aria-label="Delete">' + ICON.trash + "</button></div>"
       + "</div>";
   }).join("");
   const quick = ["instagram", "tiktok", "youtube", "x", "snapchat", "twitch", "discord", "spotify", "link"]
-    .map((k) => '<button class="chip" type="button" data-add="' + k + '">+ ' + esc(PLATFORMS[k].name) + "</button>").join("");
-  return '<h2 class="sec">Add a link</h2><div style="margin-bottom:14px">' + quick + "</div>"
-    + (rows || '<p style="color:var(--mute)">No links yet. Tap a platform above to add one.</p>')
-    + '<p style="color:var(--mute);font-size:13px">&#9679; shown on your page &nbsp; &#9675; hidden</p>';
+    .map((k) => '<button class="chip" type="button" data-add="' + k + '">' + ICON.plus + esc(PLATFORMS[k].name) + "</button>").join("");
+  return '<div class="block"><p class="sec">Add a link</p><div class="chips">' + quick + "</div></div>"
+    + '<div class="block"><p class="sec">Your links</p>'
+    + (rows || '<div class="empty-state">No links yet. Pick a platform above to add your first one.</div>')
+    + "</div>";
 }
 
 function lookHtml() {
   const t = draft.theme;
-  const presets = Object.entries(PRESETS).map(([k, p]) => '<button type="button" class="preset" data-preset="' + k + '" aria-pressed="' + (t.preset === k && !t.custom) + '" style="background:' + p.bg + ";color:" + p.text + '">' + esc(p.name) + "</button>").join("");
+  const presets = Object.entries(PRESETS).map(([k, p]) => '<button type="button" class="preset" data-preset="' + k + '" aria-pressed="' + (t.preset === k && !t.custom) + '" aria-label="' + esc(p.name) + '" style="background:' + p.bg + ";color:" + p.text + '"><i style="background:' + p.btn + (p.outline ? ";box-shadow:inset 0 0 0 1.5px " + p.btnText : "") + '"></i><i style="background:' + p.btn + (p.outline ? ";box-shadow:inset 0 0 0 1.5px " + p.btnText : "") + '"></i><b>' + esc(p.name) + "</b></button>").join("");
   const fonts = Object.entries(FONTS).map(([k, f]) => '<button type="button" class="opt" data-font="' + k + '" aria-pressed="' + (t.font === k) + '" style="font-family:' + f.css.replace(/"/g, "'") + '">' + esc(f.name) + "</button>").join("");
-  const shapes = Object.keys(SHAPES).map((k) => '<button type="button" class="opt" data-shape="' + k + '" aria-pressed="' + (t.shape === k) + '" style="border-radius:' + SHAPES[k] + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
+  const shapes = Object.keys(SHAPES).map((k) => '<button type="button" class="opt" data-shape="' + k + '" aria-pressed="' + (t.shape === k) + '" style="border-radius:' + (k === "round" ? "999px" : SHAPES[k]) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
   const c = Object.assign({}, PRESETS[t.preset] || PRESETS.midnight, t.custom || {});
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
-  const color = (k, label, d) => '<label>' + label + '<input type="color" data-color="' + k + '" value="' + hex(c[k], d) + '"></label>';
-  return '<h2 class="sec">Theme</h2><div class="presets">' + presets + "</div>"
-    + '<h2 class="sec">Custom colors</h2><div class="colors">'
+  const color = (k, label, d) => "<label>" + label + '<input type="color" data-color="' + k + '" value="' + hex(c[k], d) + '"></label>';
+  return '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
+    + '<div class="block"><p class="sec">Colors</p><div class="colors">'
     + color("bg", "Background", "#0f0f17") + color("text", "Text", "#ffffff") + color("btn", "Buttons", "#1e1e2e") + color("btnText", "Button text", "#ffffff")
     + "</div>"
-    + '<label class="check"><input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "> Outlined buttons</label>"
-    + '<h2 class="sec">Font</h2><div class="opts">' + fonts + "</div>"
-    + '<h2 class="sec">Button shape</h2><div class="opts">' + shapes + "</div>";
+    + '<label class="toggle">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
+    + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
+    + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>";
 }
 
 const panel = $("panel");
@@ -239,7 +253,7 @@ saveBtn.addEventListener("click", async () => {
     toast(e?.message || "Couldn't save");
   }
   saveBtn.disabled = false;
-  $("saveText").textContent = "You have unsaved changes";
+  $("saveText").textContent = "Unsaved changes";
 });
 
 $("discardBtn").addEventListener("click", () => {
