@@ -154,12 +154,15 @@ export function wireVideo(el) {
   if (!yt && !vid) return;
   let touched = false;
   if (vid) vid.addEventListener("volumechange", () => { if (vid.muted && touched) vid.dataset.userMuted = "1"; });
-  const unmute = () => {
+  const unmute = (e) => {
     if (touched) return;
     touched = true;
     document.removeEventListener("pointerdown", unmute, true);
     document.removeEventListener("keydown", unmute, true);
-    if (yt && yt.contentWindow) {
+    // Phones won't let the page turn YouTube's sound on from outside the player: it shows as
+    // unmuted but stays silent. There, leave it muted so one tap on YouTube's speaker works.
+    const touch = (e && e.pointerType === "touch") || matchMedia("(pointer: coarse)").matches;
+    if (yt && yt.contentWindow && !touch) {
       const send = (func) => yt.contentWindow.postMessage(JSON.stringify({ event: "command", func, args: [] }), "*");
       send("unMute");
       send("playVideo");
