@@ -476,7 +476,62 @@ export const FRAMES = {
   spooky: F("Spooky", "🎃", "Spooky & seasonal", { under: true, top: ["🕸️", "🕷️", "🕸️"], bottom: ["🎃", "👻", "🎃"], fly: ["🦇", "🦇"] }),
   custom: F("Your emoji", "😀", "Make your own")
 };
-export const RINGS = { none: "None", glow: "Glow", rainbow: "Rainbow", pulse: "Pulse" };
+const D = (name, icon, group, extra) => Object.assign({ name, icon, group }, extra || {});
+export const RING_GROUPS = ["Rings & glows", "Orbits", "Ears & horns", "Hats & crowns", "Pets on your head", "Floating", "Fun extras", "Make your own"];
+export const RINGS = {
+  none: D("None", "", "Rings & glows"),
+  glow: D("Glow", "🟣", "Rings & glows"),
+  rainbow: D("Rainbow", "🌈", "Rings & glows"),
+  pulse: D("Pulse", "📡", "Rings & glows"),
+  neon2: D("Double neon", "💡", "Rings & glows"),
+  loading: D("Loading", "🔄", "Rings & glows", { back: '<i class="spinr"></i>' }),
+  fire: D("On fire", "🔥", "Rings & glows", { arc: { c: ["🔥"], n: 9, from: 100, to: 260, r: 50, size: 20, flick: true } }),
+  electric: D("Electric", "⚡", "Rings & glows", { arc: { c: ["⚡"], n: 6, from: 0, to: 300, r: 50, size: 18, out: true, flick: true } }),
+  portal: D("Portal", "🌀", "Rings & glows", { back: '<i class="portal"></i>' }),
+  forcefield: D("Force field", "🛡️", "Rings & glows", { front: '<i class="bubble"></i>' }),
+  vinyl: D("Vinyl record", "💿", "Rings & glows", { back: '<i class="vinyl"></i>' }),
+  glitch: D("Glitch", "👾", "Rings & glows"),
+  galaxy: D("Galaxy", "🌌", "Orbits", { orbit: ["⭐", "✨", "🌟", "✨"], dur: 9 }),
+  sparkles: D("Sparkles", "✨", "Orbits", { orbit: ["✨", "✨", "✨"], dur: 6 }),
+  hearts: D("Hearts", "💕", "Orbits", { orbit: ["💖", "💕", "💗", "💞"], dur: 8 }),
+  planet: D("Planet ring", "🪐", "Orbits", { back: '<i class="saturn back"></i>', front: '<i class="saturn front"></i>' }),
+  dizzy: D("Dizzy", "💫", "Orbits", { dizzy: ["💫", "⭐", "💫"] }),
+  ghosts: D("Ghosts", "👻", "Orbits", { orbit: ["👻", "👻", "👻"], dur: 10 }),
+  snow: D("Snowflakes", "❄️", "Orbits", { orbit: ["❄️", "❄️", "❄️", "❄️"], dur: 12 }),
+  flowers: D("Flower crown", "🌸", "Ears & horns", { arc: { c: ["🌸", "🌿", "🌼", "🌺", "🌿", "🌸", "🌼"], n: 7, from: -75, to: 75, r: 44, size: 18, out: true } }),
+  catears: D("Cat ears", "🐱", "Ears & horns", { svg: '<path class="c" d="M8 30 L10 -12 L40 4 Z"/><path class="pk" d="M15 23 L15 -2 L32 6 Z"/><path class="c" d="M92 30 L90 -12 L60 4 Z"/><path class="pk" d="M85 23 L85 -2 L68 6 Z"/>' }),
+  bunny: D("Bunny ears", "🐰", "Ears & horns", { svg: '<g class="ear l"><ellipse cx="36" cy="-16" rx="8" ry="24" fill="#f4f4f6"/><ellipse cx="36" cy="-14" rx="4" ry="16" fill="#ffb6d1"/></g><g class="ear r"><ellipse cx="64" cy="-16" rx="8" ry="24" fill="#f4f4f6"/><ellipse cx="64" cy="-14" rx="4" ry="16" fill="#ffb6d1"/></g>' }),
+  horns: D("Devil horns", "😈", "Ears & horns", { svg: '<defs><linearGradient id="lhHorn" x1="0" y1="1" x2="0" y2="0"><stop stop-color="#8b0000"/><stop offset="1" stop-color="#ff3b3b"/></linearGradient></defs><path fill="url(#lhHorn)" d="M22 20 Q6 4 14 -16 Q24 4 42 8 Z"/><path fill="url(#lhHorn)" d="M78 20 Q94 4 86 -16 Q76 4 58 8 Z"/>' }),
+  halo: D("Angel halo", "😇", "Ears & horns", { svg: '<ellipse class="halo" cx="50" cy="-14" rx="26" ry="7"/>', cls: "bob" }),
+  unicorn: D("Unicorn horn", "🦄", "Ears & horns", { svg: '<defs><linearGradient id="lhUni" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#fff6b0"/><stop offset=".5" stop-color="#ffb3e6"/><stop offset="1" stop-color="#b3d4ff"/></linearGradient></defs><path fill="url(#lhUni)" d="M42 8 L50 -32 L58 8 Z"/><path d="M44 -2 L56 -6 M46 -12 L54 -15 M47.5 -21 L52.5 -23" stroke="#fff" stroke-width="1.5"/>' }),
+  alien: D("Alien antennae", "👽", "Ears & horns", { svg: '<g class="ant l"><path d="M38 6 L28 -18" stroke="#7CFC00" stroke-width="2.5" stroke-linecap="round"/><circle cx="28" cy="-20" r="5" fill="#7CFC00"/></g><g class="ant r"><path d="M62 6 L72 -18" stroke="#7CFC00" stroke-width="2.5" stroke-linecap="round"/><circle cx="72" cy="-20" r="5" fill="#7CFC00"/></g>' }),
+  headphones: D("Headphones", "🎧", "Ears & horns", { svg: '<path d="M3 58 Q3 -10 50 -10 Q97 -10 97 58" fill="none" stroke="#1d1d22" stroke-width="6" stroke-linecap="round"/><rect x="-6" y="42" width="17" height="30" rx="8" fill="#1d1d22"/><rect x="89" y="42" width="17" height="30" rx="8" fill="#1d1d22"/><rect x="-2" y="48" width="4" height="18" rx="2" class="acc"/><rect x="98" y="48" width="4" height="18" rx="2" class="acc"/>' }),
+  crown: D("Crown", "👑", "Hats & crowns", { top: { e: "👑", size: 40, y: -8, rot: -12, x: 40 } }),
+  tophat: D("Top hat", "🎩", "Hats & crowns", { top: { e: "🎩", size: 46, y: -14, rot: 10, x: 58 } }),
+  cap: D("Cap", "🧢", "Hats & crowns", { top: { e: "🧢", size: 44, y: -8, rot: -14, x: 44 } }),
+  grad: D("Graduation", "🎓", "Hats & crowns", { top: { e: "🎓", size: 46, y: -12, rot: 8, x: 54 } }),
+  santa: D("Santa hat", "🎅", "Hats & crowns", { svg: '<path fill="#d62828" d="M18 6 Q28 -36 64 -32 Q88 -28 100 -6 L92 -2 Q82 -18 80 6 Z"/><rect x="12" y="0" width="76" height="13" rx="6.5" fill="#fff"/><circle cx="97" cy="-1" r="7" fill="#fff"/>' }),
+  witch: D("Witch hat", "🧙", "Hats & crowns", { svg: '<path fill="#3a1d5c" d="M30 2 L60 -52 L70 2 Z"/><rect x="31" y="-8" width="38" height="7" fill="#f4a261"/><ellipse cx="50" cy="4" rx="42" ry="8" fill="#2a1244"/>' }),
+  cat: D("Cat", "🐈", "Pets on your head", { top: { e: "🐈", size: 38, y: -6, rot: 0, x: 50, bob: true } }),
+  frog: D("Frog", "🐸", "Pets on your head", { top: { e: "🐸", size: 34, y: -4, rot: 0, x: 50, bob: true } }),
+  duck: D("Duckie", "🦆", "Pets on your head", { top: { e: "🦆", size: 36, y: -6, rot: 0, x: 52, bob: true } }),
+  bird: D("Birdie", "🐦", "Pets on your head", { top: { e: "🐦", size: 32, y: -4, rot: 0, x: 58, bob: true } }),
+  spider: D("Hanging spider", "🕷️", "Pets on your head", { front: '<i class="spider"><b>🕷️</b></i>' }),
+  music: D("Music notes", "🎵", "Floating", { float: ["🎵", "🎶", "🎵"] }),
+  zzz: D("Sleepy", "💤", "Floating", { float: ["💤", "💤"] }),
+  love: D("In love", "💗", "Floating", { float: ["💗", "💖", "💕"] }),
+  cash: D("Cash", "💸", "Floating", { float: ["💸", "💵", "💸"] }),
+  petals: D("Petals", "🌸", "Floating", { fall: ["🌸", "🌸", "💮"] }),
+  rain: D("Rain cloud", "🌧️", "Floating", { front: '<b class="cloud1">☁️</b><i class="drop" style="left:40%"></i><i class="drop" style="left:52%;animation-delay:-.3s"></i><i class="drop" style="left:62%;animation-delay:-.6s"></i>' }),
+  live: D("LIVE badge", "🔴", "Fun extras", { front: '<b class="badge live"><i></i>LIVE</b>' }),
+  level: D("Level 99", "⭐", "Fun extras", { front: '<b class="badge lvl">LV 99</b>' }),
+  gg: D("GG bubble", "💬", "Fun extras", { front: '<b class="speech">gg!</b>' }),
+  shades: D("Shades", "🕶️", "Fun extras", { top: { e: "🕶️", size: 46, y: 36, rot: 0, x: 50 } }),
+  idea: D("Big idea", "💡", "Fun extras", { top: { e: "💡", size: 30, y: -10, rot: 0, x: 76, bob: true } }),
+  thinking: D("Thinking", "💭", "Fun extras", { top: { e: "💭", size: 32, y: -6, rot: 0, x: 84, bob: true } }),
+  angry: D("Angry", "💢", "Fun extras", { top: { e: "💢", size: 28, y: 2, rot: 0, x: 84, pop: true } }),
+  custom: D("Your emoji", "😀", "Make your own")
+};
 export const BTNFX = { none: "None", shine: "Shine", pulse: "Pulse", float: "Wave", pop: "Pop in" };
 const DENSITY = { light: 12, normal: 22, heavy: 40 };
 const CONFETTI = ["#ff4d6d", "#ffd23f", "#3ec1d3", "#7c5cff", "#2ee59d", "#ff8c42"];
@@ -612,6 +667,44 @@ function frameHtml(t) {
   return '<div class="frame fr-' + esc(k) + (f.under ? " under" : "") + '" aria-hidden="true">' + inner + "</div>";
 }
 
+// Discord-style picture decorations: pieces that sit on, orbit or pop out of the profile picture.
+function decoParts(t) {
+  const k = RINGS[t.ring] ? t.ring : "none";
+  const d = RINGS[k];
+  let back = d.back || "", front = d.front || "";
+  const C = 66; // centre of the 132px decoration box
+  const at = (deg, r) => [C + r * Math.sin(deg * Math.PI / 180), C - r * Math.cos(deg * Math.PI / 180)];
+  const orbit = k === "custom" ? graphemes(t.ringEmoji) : d.orbit;
+  if (orbit && orbit.length) {
+    const n = orbit.length < 3 ? orbit.length * 2 : orbit.length;
+    let items = "";
+    for (let i = 0; i < n; i++) items += '<b style="--a:' + (i * 360 / n).toFixed(0) + 'deg"><span style="animation-duration:' + (d.dur || 9) + 's">' + esc(orbit[i % orbit.length]) + "</span></b>";
+    front += '<div class="orb" style="animation-duration:' + (d.dur || 9) + 's">' + items + "</div>";
+  }
+  if (d.arc) {
+    const a = d.arc;
+    for (let i = 0; i < a.n; i++) {
+      const deg = a.from + (a.to - a.from) * (a.n === 1 ? 0.5 : i / (a.n - 1));
+      const [x, y] = at(deg, a.r);
+      front += '<b class="arc' + (a.flick ? " flick" : "") + '" style="left:' + x.toFixed(1) + "px;top:" + y.toFixed(1) + "px;font-size:" + a.size + "px;--rot:" + (a.out ? deg : 0).toFixed(0) + "deg;animation-delay:-" + (i * 0.23).toFixed(2) + 's">' + a.c[i % a.c.length] + "</b>";
+    }
+  }
+  if (d.top) {
+    const p = d.top;
+    front += '<b class="topper' + (p.bob ? " bob" : "") + (p.pop ? " pop" : "") + '" style="left:' + (22 + p.x * 0.88).toFixed(1) + "px;top:" + (22 + p.y * 0.88).toFixed(1) + "px;font-size:" + p.size + "px;--rot:" + p.rot + 'deg">' + p.e + "</b>";
+  }
+  if (d.svg) front += '<svg class="dsvg' + (d.cls ? " " + d.cls : "") + '" viewBox="0 0 100 100" aria-hidden="true">' + d.svg + "</svg>";
+  if (d.float) front += d.float.map((e, i) => '<b class="flt" style="left:' + (58 + i * 14) + "%;animation-delay:-" + (i * 1.1).toFixed(1) + 's">' + e + "</b>").join("");
+  if (d.fall) for (let i = 0; i < 6; i++) front += '<b class="fl" style="left:' + (8 + i * 16) + "%;animation-delay:-" + (i * 0.9).toFixed(1) + 's">' + d.fall[i % d.fall.length] + "</b>";
+  if (d.dizzy) front += d.dizzy.map((e, i) => '<b class="dz" style="animation-delay:-' + (i * 0.8).toFixed(1) + 's">' + e + "</b>").join("");
+  return { k, back, front };
+}
+function avatarHtml(av, t) {
+  const { k, back, front } = decoParts(t || {});
+  return '<div class="avw" data-deco="' + k + '">' + (back ? '<div class="decb" aria-hidden="true">' + back + "</div>" : "") + av
+    + (front ? '<div class="dec" aria-hidden="true">' + front + "</div>" : "") + "</div>";
+}
+
 function applyDecor(el, p, preview) {
   const t = Object.assign({}, DEFAULT_THEME, p.theme || {});
   el.dataset.ring = RINGS[t.ring] ? t.ring : "none";
@@ -653,7 +746,7 @@ export function renderPage(el, p, { preview = false } = {}) {
       + '<span class="ic" aria-hidden="true">' + logoHtml(l.type) + "</span>"
       + '<span class="tx">' + esc(label) + "</span></a>";
   }).join("");
-  el.innerHTML = av
+  el.innerHTML = avatarHtml(av, p.theme)
     + "<h1>" + esc(name) + "</h1>"
     + (p.username ? '<div class="handle">@' + esc(p.username) + "</div>" : "")
     + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
