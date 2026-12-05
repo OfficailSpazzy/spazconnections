@@ -429,17 +429,52 @@ export const FX = {
   bubbles: { name: "Bubbles", icon: "🫧", kind: "bubble", up: true },
   custom: { name: "Your emoji", icon: "😀" }
 };
+const F = (name, icon, group, extra) => Object.assign({ name, icon, group }, extra || {});
+export const FRAME_GROUPS = ["Classic", "Glow & tech", "Retro", "Scenes", "Cute & fun", "Spooky & seasonal", "Make your own"];
 export const FRAMES = {
-  none: { name: "None", icon: "" },
-  neon: { name: "Neon", icon: "💡" },
-  rainbow: { name: "Rainbow", icon: "🌈" },
-  sparkle: { name: "Sparkles", icon: "✨", corner: ["✨", "⭐", "✨"] },
-  flowers: { name: "Flowers", icon: "🌸", corner: ["🌸", "🌿", "🌺"] },
-  hearts: { name: "Hearts", icon: "💖", corner: ["💖", "💕", "💗"] },
-  space: { name: "Space", icon: "🪐", corner: ["🪐", "⭐", "🌙"] },
-  flames: { name: "Flames", icon: "🔥" },
-  gamer: { name: "Gamer", icon: "🎮" },
-  custom: { name: "Your emoji", icon: "😀" }
+  none: F("None", "", "Classic"),
+  gold: F("Gold museum", "🖼️", "Classic"),
+  wood: F("Wooden", "🪵", "Classic"),
+  polaroid: F("Polaroid", "📸", "Classic", { pad: "b" }),
+  film: F("Film strip", "🎞️", "Classic", { pad: "x" }),
+  sketch: F("Hand-drawn", "✏️", "Classic"),
+  stitched: F("Stitched", "🧵", "Classic"),
+  royal: F("Royal", "👑", "Classic", { corner: ["💎", "✨", "💎"] }),
+  neon: F("Neon", "💡", "Glow & tech"),
+  rainbow: F("Rainbow", "🌈", "Glow & tech"),
+  aurora: F("Aurora", "🌌", "Glow & tech", { under: true }),
+  glitch: F("Glitch", "👾", "Glow & tech"),
+  cyber: F("Cyberpunk", "🦾", "Glow & tech"),
+  matrix: F("Matrix code", "💾", "Glow & tech"),
+  lightning: F("Lightning", "⚡", "Glow & tech", { corner: ["⚡", "✨", "⚡"] }),
+  gamer: F("Gamer", "🎮", "Glow & tech"),
+  hud: F("Game HUD", "🕹️", "Retro"),
+  win98: F("Retro window", "🪟", "Retro", { pad: "t" }),
+  terminal: F("Terminal", "💻", "Retro", { pad: "t" }),
+  vhs: F("VHS tape", "📼", "Retro"),
+  camera: F("Camcorder", "🎥", "Retro"),
+  tv: F("Old TV", "📺", "Retro"),
+  marquee: F("Marquee lights", "🎭", "Retro"),
+  comic: F("Comic book", "💥", "Retro"),
+  ocean: F("Ocean waves", "🌊", "Scenes", { pad: "b" }),
+  underwater: F("Under the sea", "🐠", "Scenes", { under: true, top: ["🫧", "🫧", "🫧"], bottom: ["🪸", "🐚", "🪸"], fly: ["🐠", "🐟", "🐡"] }),
+  city: F("City at night", "🌃", "Scenes", { pad: "b" }),
+  mountains: F("Mountains", "🏔️", "Scenes", { pad: "b", fly: ["🦅"] }),
+  garden: F("Garden", "🌷", "Scenes", { pad: "b", row: ["🌷", "🌻", "🌼", "🌱", "🌷", "🌸", "🌻", "🌿", "🌼"], fly: ["🦋", "🐝"] }),
+  clouds: F("Clouds", "☁️", "Scenes", { clouds: true }),
+  space: F("Outer space", "🪐", "Scenes", { corner: ["🪐", "⭐", "🌙"], fly: ["🚀", "🛸"] }),
+  flames: F("Flames", "🔥", "Scenes"),
+  sparkle: F("Sparkles", "✨", "Cute & fun", { corner: ["✨", "⭐", "✨"] }),
+  flowers: F("Flowers", "🌸", "Cute & fun", { corner: ["🌸", "🌿", "🌺"] }),
+  hearts: F("Hearts", "💖", "Cute & fun", { corner: ["💖", "💕", "💗"] }),
+  kawaii: F("Kawaii", "🎀", "Cute & fun", { corner: ["🎀", "⭐", "🌸"] }),
+  money: F("Rich", "💰", "Cute & fun", { corner: ["💰", "💎", "💸"], fly: ["💸"] }),
+  caution: F("Caution tape", "🚧", "Cute & fun", { pad: "b" }),
+  candy: F("Candy cane", "🍬", "Spooky & seasonal"),
+  lights: F("String lights", "🎄", "Spooky & seasonal"),
+  ice: F("Frozen", "🧊", "Spooky & seasonal", { under: true, corner: ["❄️", "✨", "❄️"] }),
+  spooky: F("Spooky", "🎃", "Spooky & seasonal", { under: true, top: ["🕸️", "🕷️", "🕸️"], bottom: ["🎃", "👻", "🎃"], fly: ["🦇", "🦇"] }),
+  custom: F("Your emoji", "😀", "Make your own")
 };
 export const RINGS = { none: "None", glow: "Glow", rainbow: "Rainbow", pulse: "Pulse" };
 export const BTNFX = { none: "None", shine: "Shine", pulse: "Pulse", float: "Wave", pop: "Pop in" };
@@ -478,23 +513,103 @@ function fxHtml(t) {
 function frameHtml(t) {
   const f = FRAMES[t.frame];
   if (!f || t.frame === "none") return "";
+  const k = t.frame;
   let inner = "";
-  const corner = t.frame === "custom" ? graphemes(t.frameEmoji) : f.corner;
-  if (corner) {
-    if (!corner.length) return "";
-    const pick = (i) => esc(corner[i % corner.length]);
-    // [size, x, y] for the three pieces in each corner, measured in from that corner.
+  const top = k === "custom" ? graphemes(t.frameEmoji) : (f.top || f.corner);
+  const bottom = k === "custom" ? top : (f.bottom || f.corner);
+  if (top && bottom) {
+    if (!top.length) return "";
     const spots = [[34, 6, 6], [18, 46, 12], [20, 10, 46]];
     for (const c of ["tl", "tr", "bl", "br"]) {
+      const set = c[0] === "t" ? top : bottom;
       const h = c[1] === "l" ? "left" : "right", v = c[0] === "t" ? "top" : "bottom";
-      inner += '<span class="cn">' + spots.map(([sz, x, y], i) => '<b style="font-size:' + sz + "px;" + h + ":" + x + "px;" + v + ":" + y + "px;animation-delay:" + (i * 0.7 + (c === "tr" || c === "bl" ? 1.1 : 0)).toFixed(1) + 's">' + pick(i + (c === "tr" ? 1 : c === "bl" ? 2 : 0)) + "</b>").join("") + "</span>";
+      inner += '<span class="cn">' + spots.map(([sz, x, y], i) => '<b style="font-size:' + sz + "px;" + h + ":" + x + "px;" + v + ":" + y + "px;animation-delay:" + (i * 0.7 + (c === "tr" || c === "bl" ? 1.1 : 0)).toFixed(1) + 's">' + esc(set[(i + (c[1] === "r" ? 1 : 0)) % set.length]) + "</b>").join("") + "</span>";
     }
-  } else if (t.frame === "flames") {
-    for (let i = 0; i < 9; i++) inner += '<b style="left:' + (i * 11.6 - 3).toFixed(1) + "%;animation-delay:-" + (i * 0.37 % 1.6).toFixed(2) + 's">🔥</b>';
-  } else if (t.frame === "gamer") {
-    inner = '<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>';
   }
-  return '<div class="frame fr-' + esc(t.frame) + '" aria-hidden="true">' + inner + "</div>";
+  if (f.row) inner += '<div class="row">' + f.row.map((e, i) => '<b style="left:' + (i * (100 / f.row.length) + 1).toFixed(1) + "%;animation-delay:-" + (i * 0.43 % 2).toFixed(2) + 's">' + e + "</b>").join("") + "</div>";
+  if (f.fly) inner += f.fly.map((e, i) => '<b class="fly" style="top:' + (18 + i * 27) + "%;animation-duration:" + (14 + i * 5) + "s;animation-delay:-" + (i * 6) + 's"><span>' + e + "</span></b>").join("");
+  if (f.clouds) for (let i = 0; i < 5; i++) inner += '<b class="cloud" style="top:' + [6, 20, 2, 30, 12][i] + "px;font-size:" + [44, 30, 36, 26, 40][i] + "px;animation-duration:" + (38 + i * 9) + "s;animation-delay:-" + (i * 11) + 's">☁️</b>';
+  switch (k) {
+    case "flames":
+      for (let i = 0; i < 9; i++) inner += '<b style="left:' + (i * 11.6 - 3).toFixed(1) + "%;animation-delay:-" + (i * 0.37 % 1.6).toFixed(2) + 's">🔥</b>';
+      break;
+    case "gamer":
+      inner += '<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>';
+      break;
+    case "camera":
+      inner += '<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>'
+        + '<span class="tag tl"><i class="dot"></i>REC</span><span class="tag tr"><i class="bat"><i></i></i></span><span class="tag bl">4K · 60FPS</span><span class="tag br2 clock">00:00:42</span><span class="cross"></span>';
+      break;
+    case "vhs":
+      inner += '<span class="tag tl">PLAY ▶</span><span class="tag tr">SP</span><span class="tag bl">JAN 01 \'99</span><span class="tag br2">12:00</span><span class="track"></span>';
+      break;
+    case "hud":
+      inner += '<span class="tag tl">❤️❤️❤️🖤</span><span class="tag tr">SCORE<br>013370</span><span class="tag bl">LV 7 <i class="xp"><i></i></i></span><span class="tag br2">🪙 x99</span>';
+      break;
+    case "win98":
+      inner += '<div class="bar"><span>my_links.exe</span><i>_</i><i>□</i><i>✕</i></div>';
+      break;
+    case "terminal":
+      inner += '<div class="bar"><i></i><i></i><i></i><span>~/links — zsh</span></div><span class="cur">$ <u>_</u></span>';
+      break;
+    case "cyber":
+      inner += '<span class="tag tl">// SYS.ONLINE</span><span class="tag br2">NET_LINK 98%</span>';
+      break;
+    case "comic":
+      inner += '<span class="burst b1">POW!</span><span class="burst b2">WOW!</span>';
+      break;
+    case "polaroid":
+      inner += '<span class="cap">my links ♡</span>';
+      break;
+    case "royal":
+      inner += '<span class="crown">👑</span>';
+      break;
+    case "marquee":
+      inner += '<i class="e t"></i><i class="e b"></i><i class="e l"></i><i class="e r"></i>';
+      break;
+    case "film":
+      inner += '<i class="sprk l"></i><i class="sprk r"></i>';
+      break;
+    case "matrix": {
+      const glyphs = "01アカサタナハマヤラワ01ｦｱｳｴｵ10";
+      for (let i = 0; i < 6; i++) {
+        let txt = "";
+        for (let j = 0; j < 30; j++) txt += glyphs[(i * 7 + j * 13) % glyphs.length];
+        const side = i % 2, n = Math.floor(i / 2);
+        const left = side ? "auto" : (1 + n * 6) + "%", right = side ? (1 + n * 6) + "%" : "auto";
+        inner += '<b class="col" style="left:' + left + ";right:" + right + ";animation-duration:" + (5 + (i % 3) * 2) + "s;animation-delay:-" + i * 1.3 + 's">' + txt + "</b>";
+      }
+      break;
+    }
+    case "ocean":
+      inner += '<svg class="wave w1" viewBox="0 0 1200 80" preserveAspectRatio="none"><path d="M0 40 Q150 5 300 40 T600 40 T900 40 T1200 40 V80 H0Z"/></svg>'
+        + '<svg class="wave w2" viewBox="0 0 1200 80" preserveAspectRatio="none"><path d="M0 45 Q150 15 300 45 T600 45 T900 45 T1200 45 V80 H0Z"/></svg><b class="boat">⛵</b>';
+      break;
+    case "city": {
+      let r = "", x = 0, i = 0;
+      while (x < 400) { const w = 14 + (i * 37 % 22), h = 30 + (i * 53 % 60); r += '<rect x="' + x + '" y="' + (100 - h) + '" width="' + w + '" height="' + h + '"/>'; x += w + (i % 3 === 0 ? 2 : 0); i++; }
+      inner += '<svg class="city" viewBox="0 0 400 100" preserveAspectRatio="none"><defs><pattern id="lhWin" width="6" height="8" patternUnits="userSpaceOnUse"><rect x="1.5" y="2" width="2" height="3" fill="#ffd76a"/></pattern></defs><g fill="#0b0b1a">' + r + '</g><g fill="url(#lhWin)" opacity=".55">' + r + '</g></svg><b class="moon">🌙</b>';
+      break;
+    }
+    case "mountains":
+      inner += '<svg class="mtn" viewBox="0 0 400 100" preserveAspectRatio="none"><path class="m1" d="M0 100 L0 60 L40 30 L80 55 L130 15 L180 50 L230 25 L290 60 L340 20 L400 50 L400 100Z"/><path class="m2" d="M0 100 L0 75 L60 50 L110 80 L170 45 L240 85 L300 55 L360 80 L400 65 L400 100Z"/></svg>';
+      break;
+    case "lights": {
+      const cols = ["#ff4d4d", "#ffd23f", "#2ee59d", "#3ec1d3", "#ff7ad9"];
+      let pts = "", bulbs = "";
+      for (let i = 0; i <= 12; i++) {
+        const x = i * (100 / 12), y = 8 + Math.abs(Math.sin(i * Math.PI / 2)) * 16;
+        pts += x.toFixed(1) + "," + y.toFixed(1) + " ";
+        if (i > 0 && i < 12) bulbs += '<i style="left:' + x.toFixed(1) + "%;top:" + (y + 2).toFixed(0) + "px;--c:" + cols[i % cols.length] + ";animation-delay:" + (i % 3) * 0.6 + 's"></i>';
+      }
+      inner += '<svg class="wire" viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="' + pts.trim() + '"/></svg>' + bulbs;
+      break;
+    }
+    case "caution":
+      inner += '<div class="tape t1"><span>' + "CAUTION ⚠ ".repeat(12) + '</span></div><div class="tape t2"><span>' + "DO NOT CROSS ⚠ ".repeat(10) + "</span></div>";
+      break;
+  }
+  return '<div class="frame fr-' + esc(k) + (f.under ? " under" : "") + '" aria-hidden="true">' + inner + "</div>";
 }
 
 function applyDecor(el, p, preview) {
@@ -505,6 +620,8 @@ function applyDecor(el, p, preview) {
   const fixed = el.id === "page" && !preview;
   const banner = t.banner && safeUrl(t.banner);
   el.classList.toggle("has-banner", !!banner);
+  const fr0 = FRAMES[t.frame];
+  el.dataset.fpad = fr0 && fr0.pad ? fr0.pad : "";
   let html = "";
   if (banner) html += '<div class="banner" aria-hidden="true" style="background-image:url(&quot;' + esc(banner.replace(/"/g, "%22")) + '&quot;)"></div>';
   const fx = fxHtml(t), fr = frameHtml(t);

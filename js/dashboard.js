@@ -1,8 +1,8 @@
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
-  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FRAMES, RINGS, BTNFX
-} from "/js/lh.js?v=20";
+  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FRAMES, FRAME_GROUPS, RINGS, BTNFX
+} from "/js/lh.js?v=21";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -264,6 +264,19 @@ function lookHtml() {
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>";
 }
 
+const FRAME_KEYS = Object.keys(FRAMES);
+function frameSelect(cur) {
+  cur = FRAMES[cur] ? cur : "none";
+  const groups = FRAME_GROUPS.map((g) => {
+    const opts = FRAME_KEYS.filter((k) => FRAMES[k].group === g).map((k) => '<option value="' + k + '"' + (k === cur ? " selected" : "") + ">" + (FRAMES[k].icon ? FRAMES[k].icon + "  " : "") + esc(FRAMES[k].name) + "</option>").join("");
+    return opts ? '<optgroup label="' + esc(g) + '">' + opts + "</optgroup>" : "";
+  }).join("");
+  return '<div class="frame-pick"><button type="button" class="btn sm ghost sq" data-fstep="-1" aria-label="Previous frame">‹</button>'
+    + '<div class="sel"><select class="inp" id="frameSel" aria-label="Frame">' + groups + "</select></div>"
+    + '<button type="button" class="btn sm ghost sq" data-fstep="1" aria-label="Next frame">›</button>'
+    + '<button type="button" class="btn sm ghost" data-fstep="r" title="Random frame">🎲</button></div>';
+}
+
 function effectsHtml() {
   const t = draft.theme;
   const pick = (map, key, attr, cur) => Object.entries(map).map(([k, v]) => {
@@ -282,7 +295,7 @@ function effectsHtml() {
     + '<div class="block"><p class="sec">Falling effects</p><div class="opts">' + pick(FX, "fx", "data-fx", t.fx) + "</div>"
     + (t.fx === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="fxEmoji">Your emoji (type one or a few)</label><input class="inp" id="fxEmoji" maxlength="24" placeholder="🍕👾💀" value="' + esc(t.fxEmoji || "") + '"></div>' : "")
     + (fxOn ? '<p class="sub-sec">Amount</p><div class="opts">' + dens + "</div>" : "") + "</div>"
-    + '<div class="block"><p class="sec">Frame around your page</p><div class="opts">' + pick(FRAMES, "frame", "data-frame", t.frame) + "</div>"
+    + '<div class="block"><p class="sec">Frame around your page <span class="count">' + (Object.keys(FRAMES).length - 1) + ' styles</span></p>' + frameSelect(t.frame)
     + (t.frame === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="frameEmoji">Corner emoji</label><input class="inp" id="frameEmoji" maxlength="24" placeholder="👑💎" value="' + esc(t.frameEmoji || "") + '"></div>' : "") + "</div>"
     + '<div class="block"><p class="sec">Picture ring</p><div class="opts">' + pick(RINGS, "ring", "data-ring", t.ring) + "</div></div>"
     + '<div class="block"><p class="sec">Button animation</p><div class="opts">' + pick(BTNFX, "btnFx", "data-btnfx", t.btnFx) + "</div></div>"
@@ -352,6 +365,13 @@ panel.addEventListener("click", (e) => {
   } else if (b.dataset.shape) {
     draft.theme.shape = b.dataset.shape;
     renderPanel();
+  } else if (b.dataset.fstep) {
+    const keys = FRAME_KEYS.filter((k) => k !== "custom");
+    let i = Math.max(0, keys.indexOf(draft.theme.frame || "none"));
+    if (b.dataset.fstep === "r") { let j; do { j = 1 + Math.floor(Math.random() * (keys.length - 1)); } while (keys[j] === draft.theme.frame); i = j; }
+    else i = (i + Number(b.dataset.fstep) + keys.length) % keys.length;
+    draft.theme = Object.assign({}, draft.theme, { frame: keys[i] });
+    renderPanel();
   } else if (b.dataset.fx || b.dataset.fxn || b.dataset.frame || b.dataset.ring || b.dataset.btnfx) {
     const d = b.dataset, set = {};
     if (d.fx) set.fx = d.fx;
@@ -416,6 +436,10 @@ panel.addEventListener("input", (e) => {
     touch();
   } else if (el.id === "vidMatch") {
     draft.sound = Object.assign({}, draft.sound || {}, { matchBg: el.checked });
+    touch();
+  } else if (el.id === "frameSel") {
+    draft.theme = Object.assign({}, draft.theme, { frame: el.value });
+    renderPanel();
     touch();
   } else if (el.id === "fxEmoji" || el.id === "frameEmoji" || el.id === "fxColor") {
     draft.theme = Object.assign({}, draft.theme, { [el.id]: el.value });
