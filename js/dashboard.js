@@ -1,8 +1,8 @@
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
-  esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
-  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
-} from "/js/lh.js?v=22";
+  esc, safeUrl, renderPage, wireScrollFade, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
+  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
+} from "/js/lh.js?v=24";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -112,6 +112,7 @@ function touch(mark = true) {
   if (mark) dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   $("savebar").classList.toggle("show", dirty);
   renderPage($("preview"), draft, { preview: true });
+  wireScrollFade($("preview"), $("preview"));
 }
 
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
@@ -299,7 +300,7 @@ function effectsHtml() {
     + '<div class="av-actions"><label class="btn sm" for="bnFile">' + (bn ? "Replace" : "Upload photo or GIF") + '</label><input id="bnFile" type="file" accept="image/*" hidden>'
     + (bn ? '<button class="btn sm ghost" type="button" id="bnRemove">Remove</button>' : "")
     + '<span class="hint" id="bnStatus">Art across the top of your page, behind your picture</span></div></div></div>'
-    + '<div class="block"><p class="sec">Falling effects</p><div class="opts">' + pick(FX, "fx", "data-fx", t.fx) + "</div>"
+    + '<div class="block"><p class="sec">Falling effects <span class="count">' + (Object.keys(FX).length - 1) + ' styles</span></p>' + pickerHtml(FX, FX_GROUPS, t.fx, "fxSel", "xstep", "Falling effect")
     + (t.fx === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="fxEmoji">Your emoji (type one or a few)</label><input class="inp" id="fxEmoji" maxlength="24" placeholder="🍕👾💀" value="' + esc(t.fxEmoji || "") + '"></div>' : "")
     + (fxOn ? '<p class="sub-sec">Amount</p><div class="opts">' + dens + "</div>" : "") + "</div>"
     + '<div class="block"><p class="sec">Frame around your page <span class="count">' + (Object.keys(FRAMES).length - 1) + ' styles</span></p>' + frameSelect(t.frame)
@@ -373,8 +374,9 @@ panel.addEventListener("click", (e) => {
   } else if (b.dataset.shape) {
     draft.theme.shape = b.dataset.shape;
     renderPanel();
-  } else if (b.dataset.fstep || b.dataset.rstep) {
-    draft.theme = Object.assign({}, draft.theme, b.dataset.fstep ? { frame: stepKey(FRAMES, draft.theme.frame, b.dataset.fstep) } : { ring: stepKey(RINGS, draft.theme.ring, b.dataset.rstep) });
+  } else if (b.dataset.fstep || b.dataset.rstep || b.dataset.xstep) {
+    const d = b.dataset;
+    draft.theme = Object.assign({}, draft.theme, d.fstep ? { frame: stepKey(FRAMES, draft.theme.frame, d.fstep) } : d.rstep ? { ring: stepKey(RINGS, draft.theme.ring, d.rstep) } : { fx: stepKey(FX, draft.theme.fx, d.xstep) });
     renderPanel();
   } else if (b.dataset.fx || b.dataset.fxn || b.dataset.frame || b.dataset.ring || b.dataset.btnfx) {
     const d = b.dataset, set = {};
@@ -441,8 +443,8 @@ panel.addEventListener("input", (e) => {
   } else if (el.id === "vidMatch") {
     draft.sound = Object.assign({}, draft.sound || {}, { matchBg: el.checked });
     touch();
-  } else if (el.id === "frameSel" || el.id === "ringSel") {
-    draft.theme = Object.assign({}, draft.theme, el.id === "frameSel" ? { frame: el.value } : { ring: el.value });
+  } else if (el.id === "frameSel" || el.id === "ringSel" || el.id === "fxSel") {
+    draft.theme = Object.assign({}, draft.theme, { [el.id === "frameSel" ? "frame" : el.id === "ringSel" ? "ring" : "fx"]: el.value });
     renderPanel();
     touch();
   } else if (el.id === "fxEmoji" || el.id === "frameEmoji" || el.id === "ringEmoji" || el.id === "fxColor") {

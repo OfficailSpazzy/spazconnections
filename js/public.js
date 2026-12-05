@@ -1,4 +1,4 @@
-import { renderPage, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=22";
+import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=24";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);
@@ -26,6 +26,7 @@ async function load() {
     wireSound(el);
     wireVideo(el);
     wireMusic(el, p.music);
+    wireScrollFade(el);
     document.body.style.background = el.classList.contains("has-ambi") ? "#000" : getComputedStyle(el).getPropertyValue("--p-bg");
     const name = p.displayName || "@" + p.username;
     document.title = name + " | SpazConnections";

@@ -415,19 +415,66 @@ function applyBacklight(el, snd) {
 
 
 // ---- Decorations: falling effects, frames around the page, banner, picture ring, button animation.
+const X = (name, icon, group, extra) => Object.assign({ name, icon, group }, extra || {});
+export const FX_GROUPS = ["Weather & sky", "Nature", "Party & love", "Money & bling", "Food", "Gaming & tech", "Animals", "Holidays", "Make your own"];
 export const FX = {
-  none: { name: "None", icon: "" },
-  snow: { name: "Snow", icon: "❄️", chars: ["❄︎", "❅", "❆"], cls: "snow" },
-  hearts: { name: "Hearts", icon: "💖", chars: ["💖", "💗", "💕", "❤️"] },
-  stars: { name: "Stars", icon: "✨", chars: ["⭐", "✨", "🌟"] },
-  sakura: { name: "Petals", icon: "🌸", chars: ["🌸", "🌸", "💮"] },
-  leaves: { name: "Leaves", icon: "🍂", chars: ["🍂", "🍁", "🍃"] },
-  money: { name: "Money", icon: "💸", chars: ["💸", "💵", "💰"] },
-  confetti: { name: "Confetti", icon: "🎉", kind: "confetti" },
-  rain: { name: "Rain", icon: "🌧️", kind: "rain" },
-  embers: { name: "Embers", icon: "🔥", kind: "ember", up: true },
-  bubbles: { name: "Bubbles", icon: "🫧", kind: "bubble", up: true },
-  custom: { name: "Your emoji", icon: "😀" }
+  none: X("None", "", "Weather & sky"),
+  snow: X("Snow", "❄️", "Weather & sky", { chars: ["❄︎", "❅", "❆"], cls: "snow" }),
+  blizzard: X("Blizzard", "🌨️", "Weather & sky", { chars: ["❄︎", "❅", "•"], cls: "snow", speed: 2.2, sway: 3.5 }),
+  rain: X("Rain", "🌧️", "Weather & sky", { kind: "rain" }),
+  storm: X("Thunderstorm", "⛈️", "Weather & sky", { kind: "rain", cls: "storm", speed: 1.3 }),
+  hail: X("Hail", "🧊", "Weather & sky", { kind: "hail", speed: 3 }),
+  starry: X("Starry night", "🌃", "Weather & sky", { kind: "twinkle", still: true }),
+  meteors: X("Shooting stars", "🌠", "Weather & sky", { kind: "meteor", speed: 4, max: 8 }),
+  stars: X("Stars", "⭐", "Weather & sky", { chars: ["⭐", "✨", "🌟"] }),
+  drops: X("Water drops", "💧", "Weather & sky", { chars: ["💧"], speed: 1.6 }),
+  bubbles: X("Bubbles", "🫧", "Weather & sky", { kind: "bubble", up: true }),
+  sakura: X("Cherry petals", "🌸", "Nature", { chars: ["🌸", "🌸", "💮"] }),
+  leaves: X("Autumn leaves", "🍂", "Nature", { chars: ["🍂", "🍁", "🍃"] }),
+  roses: X("Rose petals", "🌹", "Nature", { chars: ["🌹", "🥀", "🌹"] }),
+  clovers: X("Lucky clovers", "🍀", "Nature", { chars: ["🍀", "☘️"] }),
+  feathers: X("Feathers", "🪶", "Nature", { chars: ["🪶"], speed: 0.6, sway: 2.5 }),
+  fireflies: X("Fireflies", "✨", "Nature", { kind: "firefly", up: true, speed: 0.45, sway: 2.5 }),
+  embers: X("Embers", "🔥", "Nature", { kind: "ember", up: true }),
+  ash: X("Ash", "🌫️", "Nature", { kind: "ash", speed: 0.6, sway: 2 }),
+  hearts: X("Hearts", "💖", "Party & love", { chars: ["💖", "💗", "💕", "❤️"] }),
+  confetti: X("Confetti", "🎉", "Party & love", { kind: "confetti" }),
+  balloons: X("Balloons", "🎈", "Party & love", { chars: ["🎈"], up: true, speed: 0.8 }),
+  party: X("Party time", "🥳", "Party & love", { chars: ["🎉", "🥳", "🎊", "🪩"] }),
+  letters: X("Love letters", "💌", "Party & love", { chars: ["💌", "💘", "💝"] }),
+  kisses: X("Kisses", "💋", "Party & love", { chars: ["💋", "😘"] }),
+  glitter: X("Glitter", "🪩", "Party & love", { kind: "glitter", speed: 0.7 }),
+  money: X("Money", "💸", "Money & bling", { chars: ["💸", "💵", "💰"] }),
+  coins: X("Gold coins", "🪙", "Money & bling", { chars: ["🪙"], speed: 1.4 }),
+  diamonds: X("Diamonds", "💎", "Money & bling", { chars: ["💎"] }),
+  crowns: X("Crowns", "👑", "Money & bling", { chars: ["👑"] }),
+  pizza: X("Pizza", "🍕", "Food", { chars: ["🍕"] }),
+  donuts: X("Donuts", "🍩", "Food", { chars: ["🍩"] }),
+  candy: X("Candy", "🍭", "Food", { chars: ["🍬", "🍭", "🍫"] }),
+  fruit: X("Fruit", "🍓", "Food", { chars: ["🍓", "🍉", "🍒", "🍊"] }),
+  fastfood: X("Fast food", "🍔", "Food", { chars: ["🍔", "🍟", "🌭"] }),
+  cookies: X("Cookies", "🍪", "Food", { chars: ["🍪"] }),
+  matrix: X("Matrix code", "💾", "Gaming & tech", { kind: "matrix", speed: 1.6 }),
+  pixels: X("8-bit pixels", "🟪", "Gaming & tech", { kind: "pixel", steps: true }),
+  controllers: X("Controllers", "🎮", "Gaming & tech", { chars: ["🎮", "🕹️"] }),
+  aliens: X("Aliens", "👾", "Gaming & tech", { chars: ["👾", "👽", "🛸"] }),
+  rockets: X("Rockets", "🚀", "Gaming & tech", { chars: ["🚀"], up: true, speed: 1.5, sway: 0.3 }),
+  lightning: X("Lightning", "⚡", "Gaming & tech", { chars: ["⚡"], speed: 1.8 }),
+  flames: X("Fire", "🔥", "Gaming & tech", { chars: ["🔥"], up: true }),
+  skulls: X("Skulls", "💀", "Gaming & tech", { chars: ["💀", "☠️"] }),
+  eyes: X("Eyes", "👀", "Gaming & tech", { chars: ["👀"] }),
+  sports: X("Sports balls", "⚽", "Gaming & tech", { chars: ["⚽", "🏀", "🏈", "⚾"] }),
+  cats: X("Cats", "🐱", "Animals", { chars: ["🐱", "😺", "🐈"] }),
+  dogs: X("Dogs", "🐶", "Animals", { chars: ["🐶", "🐕", "🦴"] }),
+  butterflies: X("Butterflies", "🦋", "Animals", { chars: ["🦋"], up: true, speed: 0.7, sway: 3 }),
+  bees: X("Bees", "🐝", "Animals", { chars: ["🐝", "🌼"], sway: 2.5 }),
+  ducks: X("Ducklings", "🐤", "Animals", { chars: ["🐤", "🐥"] }),
+  halloween: X("Halloween", "🎃", "Holidays", { chars: ["🎃", "👻", "🦇", "🍬"] }),
+  christmas: X("Christmas", "🎄", "Holidays", { chars: ["🎄", "🎁", "⭐", "❄️"] }),
+  easter: X("Easter", "🐣", "Holidays", { chars: ["🥚", "🐣", "🐰", "🌷"] }),
+  thanksgiving: X("Thanksgiving", "🦃", "Holidays", { chars: ["🦃", "🍂", "🥧"] }),
+  newyear: X("New Year", "🎆", "Holidays", { chars: ["🎆", "🥂", "✨", "🎇"] }),
+  custom: X("Your emoji", "😀", "Make your own")
 };
 const F = (name, icon, group, extra) => Object.assign({ name, icon, group }, extra || {});
 export const FRAME_GROUPS = ["Classic", "Glow & tech", "Retro", "Scenes", "Cute & fun", "Spooky & seasonal", "Make your own"];
@@ -549,20 +596,27 @@ function fxHtml(t) {
   if (!fx || t.fx === "none") return "";
   const chars = t.fx === "custom" ? graphemes(t.fxEmoji) : fx.chars;
   if (!fx.kind && (!chars || !chars.length)) return "";
-  const n = DENSITY[t.fxDensity] || DENSITY.normal;
+  let n = DENSITY[t.fxDensity] || DENSITY.normal;
+  if (fx.max) n = Math.min(n, fx.max);
+  if (fx.still) n = Math.round(n * 1.8);
+  const sp = fx.speed || 1, swm = fx.sway || 1;
+  const glyphs = "01アカサタナハマヤラワｦｱｳｴｵ";
   let out = "";
   for (let i = 0; i < n; i++) {
     const rain = fx.kind === "rain";
-    const dur = rain ? rnd(0.7, 1.3) : rnd(7, 15);
-    const st = "left:" + rnd(-2, 98).toFixed(1) + "%;--d:" + dur.toFixed(2) + "s;--dl:-" + rnd(0, dur).toFixed(2) + "s;--s:" + (rain ? 1 : rnd(0.65, 1.35)).toFixed(2)
-      + ";--sw:" + rnd(3, 6).toFixed(1) + "s;--sx:" + rnd(10, 40).toFixed(0) + "px;--r:" + (Math.random() < 0.5 ? -1 : 1) * Math.round(rnd(120, 360)) + "deg";
+    const dur = (rain ? rnd(0.7, 1.3) : rnd(7, 15)) / sp;
+    let st = "left:" + rnd(-2, 98).toFixed(1) + "%;--d:" + dur.toFixed(2) + "s;--dl:-" + rnd(0, dur).toFixed(2) + "s;--s:" + (rain ? 1 : rnd(0.65, 1.35)).toFixed(2)
+      + ";--sw:" + (rnd(3, 6) / Math.max(1, swm * 0.6)).toFixed(1) + "s;--sx:" + (rnd(10, 40) * swm).toFixed(0) + "px;--r:" + (Math.random() < 0.5 ? -1 : 1) * Math.round(rnd(120, 360)) + "deg";
+    if (fx.still) st += ";top:" + rnd(2, 96).toFixed(1) + "%";
     let inner;
     if (fx.kind === "confetti") inner = '<span class="cf" style="background:' + CONFETTI[i % CONFETTI.length] + '"></span>';
+    else if (fx.kind === "pixel") inner = '<span class="pixel" style="background:' + CONFETTI[i % CONFETTI.length] + '"></span>';
+    else if (fx.kind === "matrix") { let g = ""; for (let j = 0; j < 9; j++) g += glyphs[(i * 5 + j * 7) % glyphs.length]; inner = '<span class="matrix">' + g + "</span>"; }
     else if (fx.kind) inner = '<span class="' + fx.kind + '"></span>';
     else inner = "<span>" + esc(chars[i % chars.length]) + "</span>";
     out += '<i style="' + st + '">' + inner + "</i>";
   }
-  return '<div class="fx fx-' + esc(t.fx) + (fx.up ? " up" : "") + (fx.cls ? " " + fx.cls : "") + '" aria-hidden="true">' + out + "</div>";
+  return '<div class="fx fx-' + esc(t.fx) + (fx.up ? " up" : "") + (fx.still ? " still" : "") + (fx.steps ? " steps" : "") + (fx.cls ? " " + fx.cls : "") + '" aria-hidden="true">' + out + "</div>";
 }
 
 function frameHtml(t) {
@@ -805,4 +859,32 @@ export function toast(text) {
   t.classList.add("show");
   clearTimeout(t._h);
   t._h = setTimeout(() => t.classList.remove("show"), 2200);
+}
+
+// Content fades out as it scrolls off the top (and in from the bottom) instead of being cut off.
+export function wireScrollFade(el, scroller) {
+  if (el._fadeOff) el._fadeOff();
+  const win = !scroller || scroller === window;
+  const target = win ? window : scroller;
+  let raf = 0;
+  const run = () => {
+    raf = 0;
+    const box = win ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
+    const h = box.bottom - box.top;
+    const topZone = Math.min(130, h * 0.18), botZone = Math.min(70, h * 0.1);
+    const items = el.querySelectorAll(":scope > .avw, :scope > h1, :scope > .handle, :scope > .bio, :scope > .vid, :scope > .snd, :scope > .links > .lk, :scope > .foot, :scope > .empty");
+    for (const it of items) {
+      const r = it.getBoundingClientRect();
+      const mid = r.top + r.height / 2 - box.top;
+      let o = 1;
+      if (mid < topZone) o = Math.max(0, mid / topZone);
+      else if (mid > h - botZone) o = Math.max(0, (h - mid) / botZone);
+      it.style.opacity = o >= 0.99 ? "" : o.toFixed(3);
+    }
+  };
+  const on = () => { if (!raf) raf = requestAnimationFrame(run); };
+  target.addEventListener("scroll", on, { passive: true });
+  addEventListener("resize", on);
+  run();
+  el._fadeOff = () => { target.removeEventListener("scroll", on); removeEventListener("resize", on); };
 }

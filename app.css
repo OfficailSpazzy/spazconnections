@@ -164,7 +164,7 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 @keyframes bpulse{0%,100%{transform:scale(1)}50%{transform:scale(1.03)}}
 .lh[data-btnfx="float"] .lk{animation:bfloat 2.8s ease-in-out infinite;animation-delay:calc(var(--i,0) * -.35s)}
 @keyframes bfloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-5px)}}
-.lh[data-btnfx="pop"] .lk{animation:bpop .5s cubic-bezier(.3,1.5,.6,1) both;animation-delay:calc(var(--i,0) * .08s + .1s)}
+.lh[data-btnfx="pop"] .lk{animation:bpop .5s cubic-bezier(.3,1.5,.6,1) backwards;animation-delay:calc(var(--i,0) * .08s + .1s)}
 @keyframes bpop{from{transform:scale(.7);opacity:0}to{transform:none;opacity:1}}
 @media (prefers-reduced-motion:reduce){.lh .fx{display:none}.lh .frame *,.lh .frame::before,.lh[data-ring] .av,.lh[data-btnfx] .lk,.lh[data-btnfx] .lk::after{animation:none!important}}
 /* ---- Frame collection ---- */
@@ -347,3 +347,19 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 .lh .avw .speech{right:-6px;top:4px;padding:5px 9px;border-radius:12px 12px 12px 3px;background:#fff;color:#111;font:800 13px/1 system-ui,sans-serif;box-shadow:0 3px 8px rgba(0,0,0,.25);animation:tpop2 2.4s ease-in-out infinite}
 @keyframes tpop2{0%,100%{transform:scale(1) rotate(-4deg)}50%{transform:scale(1.1) rotate(4deg)}}
 @media (prefers-reduced-motion:reduce){.lh .avw *,.lh .avw .av{animation:none!important}}
+/* ---- More falling effects ---- */
+.lh .fx.still i{bottom:auto;height:auto;animation:none}
+.lh .fx .twinkle{width:3px;height:3px;border-radius:50%;background:#fff;box-shadow:0 0 6px 1px #fff;animation:twk var(--sw) ease-in-out var(--dl) infinite alternate}
+@keyframes twk{from{opacity:.15;transform:scale(.6)}to{opacity:1;transform:scale(1.4)}}
+.lh .fx .hail{width:.3em;height:.3em;border-radius:50%;background:#eaf6ff;box-shadow:0 0 3px #fff;animation:none}
+.lh .fx .ash{width:.28em;height:.28em;border-radius:50%;background:rgba(200,200,200,.7)}
+.lh .fx .firefly{width:.32em;height:.32em;border-radius:50%;background:#fbff8a;box-shadow:0 0 10px 3px rgba(240,255,100,.8);animation-name:fxSway,fly2;animation-duration:var(--sw),2.2s;animation-direction:alternate,alternate;animation-iteration-count:infinite}
+@keyframes fly2{from{opacity:.2}to{opacity:1}}
+.lh .fx .glitter{width:.4em;height:.4em;background:conic-gradient(from 45deg,#fff,#ffe08a,#ff9ecf,#9ecfff,#fff);clip-path:polygon(50% 0,62% 38%,100% 50%,62% 62%,50% 100%,38% 62%,0 50%,38% 38%);animation-name:fxSway,twk;animation-duration:var(--sw),1.2s;animation-direction:alternate,alternate;animation-iteration-count:infinite}
+.lh .fx .meteor{width:2px;height:70px;border-radius:2px;background:linear-gradient(transparent,#fff);box-shadow:0 0 6px #fff;transform:rotate(35deg);animation:meteorX var(--d) linear var(--dl) infinite}
+@keyframes meteorX{from{transform:translateX(0) rotate(35deg)}to{transform:translateX(-260px) rotate(35deg)}}
+.lh .fx .matrix{writing-mode:vertical-rl;font:700 13px/1 'JetBrains Mono',monospace;color:#39ff14;text-shadow:0 0 6px #39ff14;letter-spacing:3px;animation:none;-webkit-mask-image:linear-gradient(transparent,#000);mask-image:linear-gradient(transparent,#000)}
+.lh .fx .pixel{width:.45em;height:.45em;animation:none;box-shadow:0 0 0 1px rgba(0,0,0,.25)}
+.lh .fx.steps i{animation-timing-function:steps(24)}
+.lh .fx.storm::after{content:"";position:absolute;inset:0;background:#fff;opacity:0;animation:storm 7s infinite}
+@keyframes storm{0%,88%,100%{opacity:0}89%{opacity:.35}90%{opacity:0}92%{opacity:.25}94%{opacity:0}}
