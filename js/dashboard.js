@@ -1,8 +1,8 @@
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
-  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED
-} from "/js/lh.js?v=18";
+  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FRAMES, RINGS, BTNFX
+} from "/js/lh.js?v=20";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -125,6 +125,7 @@ function renderPanel() {
   if (tab === "settings") panel.innerHTML = settingsHtml();
   else if (tab === "sound") panel.innerHTML = videoSection() + soundSection("music");
   else if (tab === "links") panel.innerHTML = linksHtml();
+  else if (tab === "fx") panel.innerHTML = effectsHtml();
   else panel.innerHTML = lookHtml();
 }
 
@@ -263,6 +264,31 @@ function lookHtml() {
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>";
 }
 
+function effectsHtml() {
+  const t = draft.theme;
+  const pick = (map, key, attr, cur) => Object.entries(map).map(([k, v]) => {
+    const name = typeof v === "string" ? v : v.name, icon = typeof v === "string" ? "" : v.icon;
+    return '<button type="button" class="opt fxopt" ' + attr + '="' + k + '" aria-pressed="' + ((cur || "none") === k) + '">' + (icon ? '<span class="em">' + icon + "</span>" : "") + esc(name) + "</button>";
+  }).join("");
+  const bn = t.banner && safeUrl(t.banner);
+  const fxOn = t.fx && t.fx !== "none";
+  const dens = ["light", "normal", "heavy"].map((k) => '<button type="button" class="opt" data-fxn="' + k + '" aria-pressed="' + ((t.fxDensity || "normal") === k) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
+  const hex = /^#[0-9a-f]{6}$/i.test(t.fxColor || "") ? t.fxColor : "#a78bfa";
+  return '<div class="block"><p class="sec">Banner</p><div class="av-row">'
+    + (bn ? '<img class="cover-prev wide" src="' + esc(bn) + '" alt="">' : '<div class="cover-prev wide"></div>')
+    + '<div class="av-actions"><label class="btn sm" for="bnFile">' + (bn ? "Replace" : "Upload photo or GIF") + '</label><input id="bnFile" type="file" accept="image/*" hidden>'
+    + (bn ? '<button class="btn sm ghost" type="button" id="bnRemove">Remove</button>' : "")
+    + '<span class="hint" id="bnStatus">Art across the top of your page, behind your picture</span></div></div></div>'
+    + '<div class="block"><p class="sec">Falling effects</p><div class="opts">' + pick(FX, "fx", "data-fx", t.fx) + "</div>"
+    + (t.fx === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="fxEmoji">Your emoji (type one or a few)</label><input class="inp" id="fxEmoji" maxlength="24" placeholder="🍕👾💀" value="' + esc(t.fxEmoji || "") + '"></div>' : "")
+    + (fxOn ? '<p class="sub-sec">Amount</p><div class="opts">' + dens + "</div>" : "") + "</div>"
+    + '<div class="block"><p class="sec">Frame around your page</p><div class="opts">' + pick(FRAMES, "frame", "data-frame", t.frame) + "</div>"
+    + (t.frame === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="frameEmoji">Corner emoji</label><input class="inp" id="frameEmoji" maxlength="24" placeholder="👑💎" value="' + esc(t.frameEmoji || "") + '"></div>' : "") + "</div>"
+    + '<div class="block"><p class="sec">Picture ring</p><div class="opts">' + pick(RINGS, "ring", "data-ring", t.ring) + "</div></div>"
+    + '<div class="block"><p class="sec">Button animation</p><div class="opts">' + pick(BTNFX, "btnFx", "data-btnfx", t.btnFx) + "</div></div>"
+    + '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon, Gamer and ring glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>';
+}
+
 const panel = $("panel");
 panel.addEventListener("input", (e) => {
   const el = e.target;
@@ -326,6 +352,15 @@ panel.addEventListener("click", (e) => {
   } else if (b.dataset.shape) {
     draft.theme.shape = b.dataset.shape;
     renderPanel();
+  } else if (b.dataset.fx || b.dataset.fxn || b.dataset.frame || b.dataset.ring || b.dataset.btnfx) {
+    const d = b.dataset, set = {};
+    if (d.fx) set.fx = d.fx;
+    if (d.fxn) set.fxDensity = d.fxn;
+    if (d.frame) set.frame = d.frame;
+    if (d.ring) set.ring = d.ring;
+    if (d.btnfx) set.btnFx = d.btnfx;
+    draft.theme = Object.assign({}, draft.theme, set);
+    renderPanel();
   } else return;
   touch();
 });
@@ -355,6 +390,7 @@ panel.addEventListener("change", (e) => {
     const cur = draft.sound || {};
     draft.sound = { type: "file", url: r.url, kind: r.kind, title: cur.title || "", matchBg: !!cur.matchBg };
   }, r0(f));
+  else if (el.id === "bnFile") doUpload("bnStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { banner: url }); }, "Banner uploaded.");
   else if (el.id === "bgFile") doUpload("bgStatus", () => uploadImage(f, 1400), (url) => { draft.theme = Object.assign({}, draft.theme, { bgImage: url }); }, "Background uploaded.");
   else if (el.dataset.upkey) {
     const key = el.dataset.upkey;
@@ -381,6 +417,9 @@ panel.addEventListener("input", (e) => {
   } else if (el.id === "vidMatch") {
     draft.sound = Object.assign({}, draft.sound || {}, { matchBg: el.checked });
     touch();
+  } else if (el.id === "fxEmoji" || el.id === "frameEmoji" || el.id === "fxColor") {
+    draft.theme = Object.assign({}, draft.theme, { [el.id]: el.value });
+    touch();
   } else if (el.id === "bgDim") {
     draft.theme = Object.assign({}, draft.theme, { bgDim: el.checked });
     touch();
@@ -396,6 +435,7 @@ panel.addEventListener("click", (e) => {
   }
   if (b.id === "avRemove") draft.avatar = "";
   else if (b.id === "coverRemove") draft.sound = Object.assign({}, draft.sound, { cover: "" });
+  else if (b.id === "bnRemove") draft.theme = Object.assign({}, draft.theme, { banner: "" });
   else if (b.id === "bgRemove") draft.theme = Object.assign({}, draft.theme, { bgImage: "" });
   else if (b.dataset.sndtype) {
     const key = b.dataset.sndkey, t = b.dataset.sndtype;

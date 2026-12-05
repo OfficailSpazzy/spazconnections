@@ -413,6 +413,107 @@ function applyBacklight(el, snd) {
   el.insertBefore(layer, el.firstChild);
 }
 
+
+// ---- Decorations: falling effects, frames around the page, banner, picture ring, button animation.
+export const FX = {
+  none: { name: "None", icon: "" },
+  snow: { name: "Snow", icon: "❄️", chars: ["❄︎", "❅", "❆"], cls: "snow" },
+  hearts: { name: "Hearts", icon: "💖", chars: ["💖", "💗", "💕", "❤️"] },
+  stars: { name: "Stars", icon: "✨", chars: ["⭐", "✨", "🌟"] },
+  sakura: { name: "Petals", icon: "🌸", chars: ["🌸", "🌸", "💮"] },
+  leaves: { name: "Leaves", icon: "🍂", chars: ["🍂", "🍁", "🍃"] },
+  money: { name: "Money", icon: "💸", chars: ["💸", "💵", "💰"] },
+  confetti: { name: "Confetti", icon: "🎉", kind: "confetti" },
+  rain: { name: "Rain", icon: "🌧️", kind: "rain" },
+  embers: { name: "Embers", icon: "🔥", kind: "ember", up: true },
+  bubbles: { name: "Bubbles", icon: "🫧", kind: "bubble", up: true },
+  custom: { name: "Your emoji", icon: "😀" }
+};
+export const FRAMES = {
+  none: { name: "None", icon: "" },
+  neon: { name: "Neon", icon: "💡" },
+  rainbow: { name: "Rainbow", icon: "🌈" },
+  sparkle: { name: "Sparkles", icon: "✨", corner: ["✨", "⭐", "✨"] },
+  flowers: { name: "Flowers", icon: "🌸", corner: ["🌸", "🌿", "🌺"] },
+  hearts: { name: "Hearts", icon: "💖", corner: ["💖", "💕", "💗"] },
+  space: { name: "Space", icon: "🪐", corner: ["🪐", "⭐", "🌙"] },
+  flames: { name: "Flames", icon: "🔥" },
+  gamer: { name: "Gamer", icon: "🎮" },
+  custom: { name: "Your emoji", icon: "😀" }
+};
+export const RINGS = { none: "None", glow: "Glow", rainbow: "Rainbow", pulse: "Pulse" };
+export const BTNFX = { none: "None", shine: "Shine", pulse: "Pulse", float: "Wave", pop: "Pop in" };
+const DENSITY = { light: 12, normal: 22, heavy: 40 };
+const CONFETTI = ["#ff4d6d", "#ffd23f", "#3ec1d3", "#7c5cff", "#2ee59d", "#ff8c42"];
+
+function graphemes(str) {
+  const s = String(str || "").trim().slice(0, 24);
+  if (!s) return [];
+  try { return Array.from(new Intl.Segmenter().segment(s), (x) => x.segment).filter((g) => g.trim()); }
+  catch { return Array.from(s).filter((g) => g.trim()); }
+}
+const rnd = (a, b) => a + Math.random() * (b - a);
+
+function fxHtml(t) {
+  const fx = FX[t.fx];
+  if (!fx || t.fx === "none") return "";
+  const chars = t.fx === "custom" ? graphemes(t.fxEmoji) : fx.chars;
+  if (!fx.kind && (!chars || !chars.length)) return "";
+  const n = DENSITY[t.fxDensity] || DENSITY.normal;
+  let out = "";
+  for (let i = 0; i < n; i++) {
+    const rain = fx.kind === "rain";
+    const dur = rain ? rnd(0.7, 1.3) : rnd(7, 15);
+    const st = "left:" + rnd(-2, 98).toFixed(1) + "%;--d:" + dur.toFixed(2) + "s;--dl:-" + rnd(0, dur).toFixed(2) + "s;--s:" + (rain ? 1 : rnd(0.65, 1.35)).toFixed(2)
+      + ";--sw:" + rnd(3, 6).toFixed(1) + "s;--sx:" + rnd(10, 40).toFixed(0) + "px;--r:" + (Math.random() < 0.5 ? -1 : 1) * Math.round(rnd(120, 360)) + "deg";
+    let inner;
+    if (fx.kind === "confetti") inner = '<span class="cf" style="background:' + CONFETTI[i % CONFETTI.length] + '"></span>';
+    else if (fx.kind) inner = '<span class="' + fx.kind + '"></span>';
+    else inner = "<span>" + esc(chars[i % chars.length]) + "</span>";
+    out += '<i style="' + st + '">' + inner + "</i>";
+  }
+  return '<div class="fx fx-' + esc(t.fx) + (fx.up ? " up" : "") + (fx.cls ? " " + fx.cls : "") + '" aria-hidden="true">' + out + "</div>";
+}
+
+function frameHtml(t) {
+  const f = FRAMES[t.frame];
+  if (!f || t.frame === "none") return "";
+  let inner = "";
+  const corner = t.frame === "custom" ? graphemes(t.frameEmoji) : f.corner;
+  if (corner) {
+    if (!corner.length) return "";
+    const pick = (i) => esc(corner[i % corner.length]);
+    // [size, x, y] for the three pieces in each corner, measured in from that corner.
+    const spots = [[34, 6, 6], [18, 46, 12], [20, 10, 46]];
+    for (const c of ["tl", "tr", "bl", "br"]) {
+      const h = c[1] === "l" ? "left" : "right", v = c[0] === "t" ? "top" : "bottom";
+      inner += '<span class="cn">' + spots.map(([sz, x, y], i) => '<b style="font-size:' + sz + "px;" + h + ":" + x + "px;" + v + ":" + y + "px;animation-delay:" + (i * 0.7 + (c === "tr" || c === "bl" ? 1.1 : 0)).toFixed(1) + 's">' + pick(i + (c === "tr" ? 1 : c === "bl" ? 2 : 0)) + "</b>").join("") + "</span>";
+    }
+  } else if (t.frame === "flames") {
+    for (let i = 0; i < 9; i++) inner += '<b style="left:' + (i * 11.6 - 3).toFixed(1) + "%;animation-delay:-" + (i * 0.37 % 1.6).toFixed(2) + 's">🔥</b>';
+  } else if (t.frame === "gamer") {
+    inner = '<span class="br tl"></span><span class="br tr"></span><span class="br bl"></span><span class="br br2"></span>';
+  }
+  return '<div class="frame fr-' + esc(t.frame) + '" aria-hidden="true">' + inner + "</div>";
+}
+
+function applyDecor(el, p, preview) {
+  const t = Object.assign({}, DEFAULT_THEME, p.theme || {});
+  el.dataset.ring = RINGS[t.ring] ? t.ring : "none";
+  el.dataset.btnfx = BTNFX[t.btnFx] ? t.btnFx : "none";
+  el.style.setProperty("--fxc", /^#[0-9a-f]{6}$/i.test(t.fxColor || "") ? t.fxColor : "#a78bfa");
+  const fixed = el.id === "page" && !preview;
+  const banner = t.banner && safeUrl(t.banner);
+  el.classList.toggle("has-banner", !!banner);
+  let html = "";
+  if (banner) html += '<div class="banner" aria-hidden="true" style="background-image:url(&quot;' + esc(banner.replace(/"/g, "%22")) + '&quot;)"></div>';
+  const fx = fxHtml(t), fr = frameHtml(t);
+  const wrap = (h) => (fixed ? h.replace(/^<div class="(fx|frame)/, '<div class="$1 fixed') : h);
+  html += (fx ? wrap(fx) : "") + (fr ? wrap(fr) : "");
+  if (html) el.insertAdjacentHTML("afterbegin", html);
+  el.querySelectorAll(".links .lk").forEach((a, i) => a.style.setProperty("--i", i));
+}
+
 export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
@@ -443,6 +544,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
     + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
     + musicHtml(p.music, preview);
+  applyDecor(el, p, preview);
   applyBacklight(el, p.sound);
 }
 

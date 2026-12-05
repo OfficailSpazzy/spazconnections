@@ -1,4 +1,4 @@
-import { renderPage, logoHtml, profileByUsername, USERNAME_RE, RESERVED, PLATFORMS } from "/js/lh.js?v=18";
+import { renderPage, logoHtml, profileByUsername, USERNAME_RE, RESERVED, PLATFORMS } from "/js/lh.js?v=20";
 import { mountSession } from "/js/session.js";
 
 mountSession(document.getElementById("session"));
