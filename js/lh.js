@@ -61,7 +61,8 @@ export const PRESETS = {
   mint: { name: "Mint", bg: "#d9f7e8", text: "#0b3d2a", btn: "#0b3d2a", btnText: "#d9f7e8", outline: false },
   ocean: { name: "Ocean", bg: "linear-gradient(180deg,#0a2540,#0f6cbd)", text: "#ffffff", btn: "#ffffff", btnText: "#0a2540", outline: false },
   neon: { name: "Neon", bg: "#050505", text: "#39ff14", btn: "transparent", btnText: "#39ff14", outline: true },
-  blush: { name: "Blush", bg: "#ffe4ec", text: "#5a1630", btn: "#5a1630", btnText: "#ffe4ec", outline: false }
+  blush: { name: "Blush", bg: "#ffe4ec", text: "#5a1630", btn: "#5a1630", btnText: "#ffe4ec", outline: false },
+  green: { name: "Green", bg: "radial-gradient(circle at 50% -10%,#2f8f3a,#0f3a17 55%,#071c0b)", text: "#dcffd2", btn: "rgba(76,175,80,.22)", btnText: "#e8ffe0", outline: true, extras: { fx: "weed", frame: "smoke", ring: "leafcrown", font: "grotesk", fxColor: "#4caf50" } }
 };
 
 export const DEFAULT_THEME = { preset: "midnight", font: "inter", shape: "soft", custom: null };
@@ -429,6 +430,7 @@ export const FX = {
   stars: X("Stars", "⭐", "Weather & sky", { chars: ["⭐", "✨", "🌟"] }),
   drops: X("Water drops", "💧", "Weather & sky", { chars: ["💧"], speed: 1.6 }),
   bubbles: X("Bubbles", "🫧", "Weather & sky", { kind: "bubble", up: true }),
+  weed: X("Green leaves", "🍃", "Nature", { kind: "weed", sway: 1.4 }),
   sakura: X("Cherry petals", "🌸", "Nature", { chars: ["🌸", "🌸", "💮"] }),
   leaves: X("Autumn leaves", "🍂", "Nature", { chars: ["🍂", "🍁", "🍃"] }),
   roses: X("Rose petals", "🌹", "Nature", { chars: ["🌹", "🥀", "🌹"] }),
@@ -511,6 +513,7 @@ export const FRAMES = {
   clouds: F("Clouds", "☁️", "Scenes", { clouds: true }),
   space: F("Outer space", "🪐", "Scenes", { corner: ["🪐", "⭐", "🌙"], fly: ["🚀", "🛸"] }),
   flames: F("Flames", "🔥", "Scenes"),
+  smoke: F("Smoke haze", "💨", "Scenes", { under: true }),
   sparkle: F("Sparkles", "✨", "Cute & fun", { corner: ["✨", "⭐", "✨"] }),
   flowers: F("Flowers", "🌸", "Cute & fun", { corner: ["🌸", "🌿", "🌺"] }),
   hearts: F("Hearts", "💖", "Cute & fun", { corner: ["💖", "💕", "💗"] }),
@@ -545,6 +548,8 @@ export const RINGS = {
   dizzy: D("Dizzy", "💫", "Orbits", { dizzy: ["💫", "⭐", "💫"] }),
   ghosts: D("Ghosts", "👻", "Orbits", { orbit: ["👻", "👻", "👻"], dur: 10 }),
   snow: D("Snowflakes", "❄️", "Orbits", { orbit: ["❄️", "❄️", "❄️", "❄️"], dur: 12 }),
+  leafcrown: D("Leaf crown", "🍃", "Ears & horns", { arc: { c: ["🍃", "🌿", "🍃", "🌿", "🍃", "🌿", "🍃"], n: 7, from: -80, to: 80, r: 44, size: 18, out: true } }),
+  smoke: D("Smoke", "💨", "Floating", { float: ["💨", "💨", "💨"] }),
   flowers: D("Flower crown", "🌸", "Ears & horns", { arc: { c: ["🌸", "🌿", "🌼", "🌺", "🌿", "🌸", "🌼"], n: 7, from: -75, to: 75, r: 44, size: 18, out: true } }),
   catears: D("Cat ears", "🐱", "Ears & horns", { svg: '<path class="c" d="M8 30 L10 -12 L40 4 Z"/><path class="pk" d="M15 23 L15 -2 L32 6 Z"/><path class="c" d="M92 30 L90 -12 L60 4 Z"/><path class="pk" d="M85 23 L85 -2 L68 6 Z"/>' }),
   bunny: D("Bunny ears", "🐰", "Ears & horns", { svg: '<g class="ear l"><ellipse cx="36" cy="-16" rx="8" ry="24" fill="#f4f4f6"/><ellipse cx="36" cy="-14" rx="4" ry="16" fill="#ffb6d1"/></g><g class="ear r"><ellipse cx="64" cy="-16" rx="8" ry="24" fill="#f4f4f6"/><ellipse cx="64" cy="-14" rx="4" ry="16" fill="#ffb6d1"/></g>' }),
@@ -714,6 +719,9 @@ function frameHtml(t) {
       inner += '<svg class="wire" viewBox="0 0 100 40" preserveAspectRatio="none"><polyline points="' + pts.trim() + '"/></svg>' + bulbs;
       break;
     }
+    case "smoke":
+      for (let i = 0; i < 8; i++) inner += '<i class="puff" style="left:' + (i * 13 - 6) + "%;animation-delay:-" + (i * 1.7).toFixed(1) + "s;animation-duration:" + (11 + (i % 3) * 3) + 's"></i>';
+      break;
     case "caution":
       inner += '<div class="tape t1"><span>' + "CAUTION ⚠ ".repeat(12) + '</span></div><div class="tape t2"><span>' + "DO NOT CROSS ⚠ ".repeat(10) + "</span></div>";
       break;

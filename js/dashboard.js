@@ -2,7 +2,7 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
-} from "/js/lh.js?v=24";
+} from "/js/lh.js?v=25";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -127,6 +127,7 @@ function renderPanel() {
   else if (tab === "sound") panel.innerHTML = videoSection() + soundSection("music");
   else if (tab === "links") panel.innerHTML = linksHtml();
   else if (tab === "fx") panel.innerHTML = effectsHtml();
+  else if (tab === "cfg") panel.innerHTML = cfgHtml();
   else panel.innerHTML = lookHtml();
 }
 
@@ -365,8 +366,9 @@ panel.addEventListener("click", (e) => {
     if (b.dataset.act === "down" && i < L.length - 1) [L[i + 1], L[i]] = [L[i], L[i + 1]];
     renderPanel();
   } else if (b.dataset.preset) {
-    draft.theme.preset = b.dataset.preset;
-    draft.theme.custom = null;
+    const pr = PRESETS[b.dataset.preset] || {};
+    draft.theme = Object.assign({}, draft.theme, { preset: b.dataset.preset, custom: null }, pr.extras || {});
+    if (pr.extras) toast(pr.name + " theme: effects turned on too. Change them in Effects.");
     renderPanel();
   } else if (b.dataset.font) {
     draft.theme.font = b.dataset.font;
@@ -474,6 +476,93 @@ panel.addEventListener("click", (e) => {
   } else return;
   renderPanel();
   touch();
+});
+
+// ---- Cfgs: saved designs you can switch between, share as a code, or import.
+const CFG_MAX = 20;
+function designOf(theme) { const t = Object.assign({}, theme); delete t.cfgs; return JSON.parse(JSON.stringify(t)); }
+function cfgList() { return Array.isArray(draft.theme.cfgs) ? draft.theme.cfgs : []; }
+function cfgCode(c) { return "SPZ1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ n: c.name, t: c.theme })))); }
+function cfgFromCode(code) {
+  const m = String(code || "").trim().match(/^SPZ1:([A-Za-z0-9+/=]+)$/);
+  if (!m) throw new Error("That isn't a cfg code. It should start with SPZ1:");
+  const o = JSON.parse(decodeURIComponent(escape(atob(m[1]))));
+  if (!o || typeof o.t !== "object") throw new Error("That cfg code is broken.");
+  return { name: String(o.n || "Imported").slice(0, 30), theme: designOf(o.t) };
+}
+function cfgSummary(t) {
+  const bits = [];
+  const pr = PRESETS[t.preset]; bits.push(t.custom ? "Custom colors" : (pr ? pr.name : "Theme"));
+  if (t.fx && t.fx !== "none" && FX[t.fx]) bits.push(FX[t.fx].icon + " " + FX[t.fx].name);
+  if (t.frame && t.frame !== "none" && FRAMES[t.frame]) bits.push(FRAMES[t.frame].icon + " " + FRAMES[t.frame].name);
+  if (t.ring && t.ring !== "none" && RINGS[t.ring]) bits.push(RINGS[t.ring].icon + " " + RINGS[t.ring].name);
+  return bits.join(" · ");
+}
+function cfgHtml() {
+  const list = cfgList();
+  const rows = list.map((c, i) => {
+    const pr = Object.assign({}, PRESETS[c.theme.preset] || PRESETS.midnight, c.theme.custom || {});
+    const bg = c.theme.bgImage && safeUrl(c.theme.bgImage) ? 'url("' + esc(safeUrl(c.theme.bgImage)) + '") center/cover' : pr.bg;
+    return '<div class="cfg" data-ci="' + i + '"><span class="sw" style="background:' + esc(bg) + ";color:" + esc(pr.text) + '"><i style="background:' + esc(pr.btn) + '"></i></span>'
+      + '<span class="ct"><b>' + esc(c.name) + "</b><small>" + esc(cfgSummary(c.theme)) + "</small></span>"
+      + '<span class="ca"><button type="button" class="btn sm" data-cfg="load">Load</button>'
+      + '<button type="button" class="btn sm ghost" data-cfg="menu" aria-label="More">•••</button></span>'
+      + '<span class="cm" hidden><button type="button" class="btn sm ghost" data-cfg="update">Save current design here</button><button type="button" class="btn sm ghost" data-cfg="rename">Rename</button><button type="button" class="btn sm ghost" data-cfg="copy">Copy share code</button><button type="button" class="btn sm ghost danger" data-cfg="del">Delete</button></span></div>';
+  }).join("");
+  return '<div class="block"><p class="sec">Save this design as a cfg</p>'
+    + '<p class="hint" style="margin:-4px 0 12px">Saves your colors, font, buttons, background, banner and all effects. Your links and music stay the same.</p>'
+    + '<div class="cfg-new"><input class="inp" id="cfgName" maxlength="30" placeholder="Cfg ' + (list.length + 1) + '"><button type="button" class="btn" data-cfg="save">Save cfg</button></div></div>'
+    + '<div class="block"><p class="sec">Your cfgs <span class="count">' + list.length + "/" + CFG_MAX + "</span></p>"
+    + (rows || '<div class="empty-state">No cfgs yet. Style your page, then save it here so you can switch back any time.</div>') + "</div>"
+    + '<div class="block"><p class="sec">Import a cfg</p><div class="cfg-new"><input class="inp" id="cfgImport" placeholder="Paste a code that starts with SPZ1:" autocapitalize="none" spellcheck="false"><button type="button" class="btn ghost" data-cfg="import">Import</button></div></div>';
+}
+function setCfgs(list) { draft.theme = Object.assign({}, draft.theme, { cfgs: list }); }
+async function cfgAction(act, i) {
+  const list = cfgList().slice();
+  if (act === "save" || act === "import") {
+    if (list.length >= CFG_MAX) { toast("You can keep " + CFG_MAX + " cfgs. Delete one first."); return; }
+    let c;
+    if (act === "save") {
+      const nm = ($("cfgName").value || "").trim() || "Cfg " + (list.length + 1);
+      c = { name: nm.slice(0, 30), theme: designOf(draft.theme) };
+    } else {
+      try { c = cfgFromCode($("cfgImport").value); } catch (e) { toast(e.message); return; }
+    }
+    list.push(c); setCfgs(list); renderPanel(); touch();
+    toast((act === "save" ? "Saved “" : "Imported “") + c.name + "”. Tap Save to keep it.");
+    return;
+  }
+  const c = list[i];
+  if (!c) return;
+  if (act === "load") {
+    draft.theme = Object.assign({}, c.theme, { cfgs: list });
+    document.getElementById("fonts").href = FONT_LINK;
+    renderPanel(); touch();
+    toast("Loaded “" + c.name + "”. Tap Save to put it on your page.");
+  } else if (act === "update") {
+    list[i] = { name: c.name, theme: designOf(draft.theme) }; setCfgs(list); renderPanel(); touch();
+    toast("Updated “" + c.name + "”.");
+  } else if (act === "rename") {
+    const nm = prompt("New name", c.name);
+    if (nm && nm.trim()) { list[i] = Object.assign({}, c, { name: nm.trim().slice(0, 30) }); setCfgs(list); renderPanel(); touch(); }
+  } else if (act === "copy") {
+    const code = cfgCode(c);
+    try { await navigator.clipboard.writeText(code); toast("Code copied. Send it to a friend to share this design."); }
+    catch { prompt("Copy this code", code); }
+  } else if (act === "del") {
+    if (!confirm("Delete “" + c.name + "”?")) return;
+    list.splice(i, 1); setCfgs(list); renderPanel(); touch();
+  }
+}
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-cfg]");
+  if (!b) return;
+  const row = b.closest(".cfg");
+  if (b.dataset.cfg === "menu") { const m = row.querySelector(".cm"); m.hidden = !m.hidden; return; }
+  cfgAction(b.dataset.cfg, row ? Number(row.dataset.ci) : -1);
+});
+panel.addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && (e.target.id === "cfgName" || e.target.id === "cfgImport")) cfgAction(e.target.id === "cfgName" ? "save" : "import", -1);
 });
 
 const saveBtn = $("saveBtn");
