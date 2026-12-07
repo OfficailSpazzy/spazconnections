@@ -820,7 +820,8 @@ export function renderPage(el, p, { preview = false } = {}) {
   const showHandle = !!(p.theme && p.theme.showHandle);
   const items = links.map((l) => {
     const pl = PLATFORMS[l.type] || PLATFORMS.link;
-    const label = (showHandle && handleFromUrl(l.type, l.url)) || l.label || pl.name;
+    const custom = l.type === "link" && l.label;
+    const label = custom || (showHandle && handleFromUrl(l.type, l.url)) || l.label || pl.name;
     if (iconsOnly) {
       return '<a class="lk ic-only" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
     }
