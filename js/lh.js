@@ -818,27 +818,67 @@ export function renderPage(el, p, { preview = false } = {}) {
   const links = (p.links || []).filter((l) => l.on !== false && safeUrl(l.url));
   const iconsOnly = !!(p.theme && p.theme.iconsOnly);
   const showHandle = !!(p.theme && p.theme.showHandle);
-  const items = links.map((l) => {
+  const tagK = (html, k) => html.replace(/^<([a-z0-9]+)/i, '<$1 data-k="' + esc(k) + '"');
+  const linkEls = links.map((l, i) => {
     const pl = PLATFORMS[l.type] || PLATFORMS.link;
     const custom = l.type === "link" && l.label;
     const label = custom || (showHandle && handleFromUrl(l.type, l.url)) || l.label || pl.name;
+    const k = "link:" + (l.id || i);
     if (iconsOnly) {
-      return '<a class="lk ic-only" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
+      return '<a class="lk ic-only" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
     }
-    return '<a class="lk" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
+    return '<a class="lk" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
       + '<span class="ic" aria-hidden="true">' + logoHtml(l.type) + "</span>"
       + '<span class="tx">' + esc(label) + "</span></a>";
-  }).join("");
-  el.innerHTML = avatarHtml(av, p.theme)
-    + "<h1>" + esc(name) + "</h1>"
-    + (p.username ? '<div class="handle">@' + esc(p.username) + "</div>" : "")
-    + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
-    + soundHtml(p.sound, preview)
-    + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
-    + ''
-    + musicHtml(p.music, preview);
+  });
+  const items = linkEls.join("");
+  const lay = layoutOf(p.theme);
+  const head = tagK(avatarHtml(av, p.theme), "avatar")
+    + '<h1 data-k="name">' + esc(name) + "</h1>"
+    + (p.username ? '<div class="handle" data-k="handle">@' + esc(p.username) + "</div>" : "")
+    + (p.bio ? '<p class="bio" data-k="bio">' + esc(p.bio) + "</p>" : "")
+    + (soundHtml(p.sound, preview) ? tagK(soundHtml(p.sound, preview), "video") : "");
+  if (lay.mode === "stack") {
+    el.innerHTML = head
+      + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
+      + musicHtml(p.music, preview);
+  } else {
+    el.innerHTML = '<div class="canvas' + (lay.mode === "grid" ? " grid" : " free") + '">' + head + items + "</div>" + musicHtml(p.music, preview);
+  }
+  el.dataset.layout = lay.mode;
   applyDecor(el, p, preview);
   applyBacklight(el, p.sound);
+  if (lay.mode !== "stack") applyLayout(el, lay);
+}
+
+// ---- Layout: "stack" (normal), "grid" (snaps to a 12-column grid) or "free" (anywhere).
+// Positions: x = centre as % of the canvas width, y = px from the top, w = width as % (optional).
+export const GRID_COLS = 12, GRID_ROW = 16;
+export function layoutOf(theme) {
+  const l = (theme && theme.layout) || {};
+  return { mode: l.mode === "grid" || l.mode === "free" ? l.mode : "stack", pos: l.pos && typeof l.pos === "object" ? l.pos : {} };
+}
+const FULL_W = { name: 100, handle: 100, bio: 92, video: 100 };
+export function applyLayout(el, lay, extra = 0) {
+  const cv = el.querySelector(".canvas");
+  if (!cv) return;
+  let bottom = 0;
+  const loose = [];
+  for (const it of cv.querySelectorAll(":scope > [data-k]")) {
+    const k = it.dataset.k, p = lay.pos[k];
+    const fixedW = it.classList.contains("avw") || it.classList.contains("ic-only");
+    if (!fixedW) it.style.width = ((p && p.w) || (k.startsWith("link:") ? 100 : FULL_W[k] || 100)) + "%";
+    if (p) { it.style.left = p.x + "%"; it.style.top = p.y + "px"; }
+    else loose.push(it);
+  }
+  for (const it of cv.querySelectorAll(":scope > [data-k]")) if (!loose.includes(it)) bottom = Math.max(bottom, it.offsetTop + it.offsetHeight);
+  for (const it of loose) {
+    // Items without a saved spot (like a newly added link) go under everything else.
+    const y = bottom ? bottom + 12 : 0;
+    it.style.left = "50%"; it.style.top = y + "px";
+    bottom = y + it.offsetHeight;
+  }
+  cv.style.height = Math.ceil(bottom + 8 + extra) + "px";
 }
 
 export function pageUrl(username) {
@@ -900,14 +940,17 @@ export function wireScrollFade(el, scroller) {
     raf = 0;
     const box = win ? { top: 0, bottom: innerHeight } : scroller.getBoundingClientRect();
     const h = box.bottom - box.top;
-    const topZone = Math.min(130, h * 0.18), botZone = Math.min(70, h * 0.1);
-    const items = el.querySelectorAll(":scope > .avw, :scope > h1, :scope > .handle, :scope > .bio, :scope > .vid, :scope > .snd, :scope > .links > .lk, :scope > .foot, :scope > .empty");
+    const sc = win ? document.scrollingElement || document.documentElement : scroller;
+    const scrolled = sc.scrollTop, left = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
+    // Only fade once there's something to scroll past, so nothing looks dim on a fresh page.
+    const topZone = Math.min(130, h * 0.18, scrolled), botZone = Math.min(70, h * 0.1, Math.max(0, left));
+    const items = el.querySelectorAll(":scope > .avw, :scope > h1, :scope > .handle, :scope > .bio, :scope > .vid, :scope > .snd, :scope > .links > .lk, :scope > .foot, :scope > .empty, :scope > .canvas > [data-k]");
     for (const it of items) {
       const r = it.getBoundingClientRect();
       const mid = r.top + r.height / 2 - box.top;
       let o = 1;
-      if (mid < topZone) o = Math.max(0, mid / topZone);
-      else if (mid > h - botZone) o = Math.max(0, (h - mid) / botZone);
+      if (topZone > 0 && mid < topZone) o = Math.max(0, mid / topZone);
+      else if (botZone > 0 && mid > h - botZone) o = Math.max(0, (h - mid) / botZone);
       it.style.opacity = o >= 0.99 ? "" : o.toFixed(3);
     }
   };

@@ -370,3 +370,18 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 @keyframes puff{0%{transform:translateY(0) scale(.6);opacity:0}20%{opacity:1}100%{transform:translate(30px,-75vh) scale(1.8);opacity:0}}
 .phone .lh .fr-smoke .puff{animation-name:puffP}
 @keyframes puffP{0%{transform:translateY(0) scale(.5);opacity:0}20%{opacity:1}100%{transform:translate(20px,-420px) scale(1.5);opacity:0}}
+/* ---- Movable layout ---- */
+.lh .canvas{position:relative;width:100%;max-width:440px;flex-shrink:0}
+.lh .canvas>[data-k]{position:absolute;margin:0!important;translate:-50% 0;max-width:none}
+.lh .canvas>.avw{margin:0}
+.lh .canvas>.lk.ic-only{width:58px}
+.lh .canvas>h1,.lh .canvas>.handle,.lh .canvas>.bio{overflow-wrap:anywhere}
+.phone.editing .lh .canvas>[data-k]{outline:1.5px dashed rgba(124,92,255,.9);outline-offset:3px;cursor:grab;touch-action:none;opacity:1!important;user-select:none;-webkit-user-select:none;transition:none}
+.phone.editing .lh .canvas>[data-k].drag{outline-style:solid;cursor:grabbing;z-index:30}
+.phone.editing .lh .canvas>[data-k] *{pointer-events:none}
+.phone.editing .lh .canvas.grid{background-image:linear-gradient(to right,rgba(127,127,140,.28) 1px,transparent 1px),linear-gradient(rgba(127,127,140,.28) 1px,transparent 1px);background-size:calc(100% / 12) 16px;outline:1px solid rgba(127,127,140,.35)}
+.phone.editing .lh .canvas.free{outline:1px dashed rgba(127,127,140,.4)}
+.phone.editing .lh .rz{position:absolute;right:-9px;top:50%;width:14px;height:28px;margin-top:-14px;border-radius:7px;background:#7c5cff;box-shadow:0 0 0 2px #fff;cursor:ew-resize;pointer-events:auto!important;touch-action:none}
+.phone.editing .lh .lk:hover,.phone.editing .lh .lk:active{transform:none}
+.lh .canvas>.handle{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lh .canvas>.lk:not(.ic-only){padding:12px 14px 12px 52px}

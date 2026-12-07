@@ -1,8 +1,8 @@
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
-  esc, safeUrl, renderPage, wireScrollFade, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
+  esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
-} from "/js/lh.js?v=28";
+} from "/js/lh.js?v=29";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -113,6 +113,7 @@ function touch(mark = true) {
   $("savebar").classList.toggle("show", dirty);
   renderPage($("preview"), draft, { preview: true });
   wireScrollFade($("preview"), $("preview"));
+  decorateEditing();
 }
 
 document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click", () => {
@@ -256,7 +257,7 @@ function lookHtml() {
     + '<span class="hint" id="bgStatus">Sits behind everything on your page</span></div></div>'
     + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
     + "</div>";
-  return bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
+  return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
     + '<div class="block"><p class="sec">Colors</p><div class="colors">'
     + color("bg", "Background", "#0f0f17") + color("text", "Text", "#ffffff") + color("btn", "Buttons", "#1e1e2e") + color("btnText", "Button text", "#ffffff")
     + "</div>"
@@ -376,6 +377,9 @@ panel.addEventListener("click", (e) => {
   } else if (b.dataset.shape) {
     draft.theme.shape = b.dataset.shape;
     renderPanel();
+  } else if (b.dataset.lay) {
+    layoutClick(b);
+    return;
   } else if (b.dataset.fstep || b.dataset.rstep || b.dataset.xstep) {
     const d = b.dataset;
     draft.theme = Object.assign({}, draft.theme, d.fstep ? { frame: stepKey(FRAMES, draft.theme.frame, d.fstep) } : d.rstep ? { ring: stepKey(RINGS, draft.theme.ring, d.rstep) } : { fx: stepKey(FX, draft.theme.fx, d.xstep) });
@@ -477,6 +481,140 @@ panel.addEventListener("click", (e) => {
   renderPanel();
   touch();
 });
+
+// ---- Layout editor: Stacked / Grid lock / Free, drag and resize in the preview.
+let editing = false;
+const phoneEl = () => $("preview").parentElement;
+function layoutBlock() {
+  const lay = layoutOf(draft.theme);
+  const seg = [["stack", "Stacked"], ["grid", "Grid lock"], ["free", "Free"]].map(([k, n]) => '<button type="button" class="opt" data-lay="' + k + '" aria-pressed="' + (lay.mode === k) + '">' + n + "</button>").join("");
+  const hint = lay.mode === "stack" ? "Everything stays in one neat column, like now."
+    : lay.mode === "grid" ? "Drag things in the preview. They snap to the grid so everything lines up. Drag the purple tab to change width."
+    : "Drag things anywhere in the preview. Drag the purple tab to change width.";
+  return '<div class="block"><p class="sec">Layout</p><div class="opts lay-seg">' + seg + '</div><p class="hint" style="margin:10px 0 0">' + hint + "</p>"
+    + (lay.mode !== "stack" ? '<div class="lay-actions"><button type="button" class="btn sm' + (editing ? "" : " ghost") + '" data-lay="edit">' + (editing ? "✓ Done moving" : "✋ Move things") + '</button><button type="button" class="btn sm ghost" data-lay="reset">Reset positions</button></div>' : "")
+    + "</div>";
+}
+function snapLay(mode, v) {
+  if (mode !== "grid") return v;
+  const col = 100 / GRID_COLS;
+  const w = v.w ? Math.max(col * 2, Math.round(v.w / col) * col) : v.w;
+  const ww = w || v.mw || 0;
+  const left = Math.round((v.x - ww / 2) / col) * col;
+  return { x: +(left + ww / 2).toFixed(3), y: Math.max(0, Math.round(v.y / GRID_ROW) * GRID_ROW), w };
+}
+// Measure where things sit in the normal stacked layout, so switching modes starts from there.
+function captureLayout(mode) {
+  const pv = $("preview");
+  renderPage(pv, Object.assign({}, draft, { theme: Object.assign({}, draft.theme, { layout: { mode: "stack", pos: {} } }) }), { preview: true });
+  const cs = getComputedStyle(pv), lr = pv.getBoundingClientRect();
+  const innerW = pv.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+  const refW = Math.min(innerW, 440), refL = lr.left + parseFloat(cs.paddingLeft) + (innerW - refW) / 2;
+  const top0 = lr.top + parseFloat(cs.paddingTop) - pv.scrollTop;
+  const pos = {};
+  for (const it of pv.querySelectorAll("[data-k]")) {
+    const r = it.getBoundingClientRect();
+    const fixed = it.classList.contains("avw") || it.classList.contains("ic-only");
+    const k = it.dataset.k, text = k === "name" || k === "handle" || k === "bio";
+    const v = text ? { x: 50, y: r.top - top0, w: 100, mw: 100 }
+      : { x: ((r.left + r.width / 2 - refL) / refW) * 100, y: r.top - top0, w: fixed ? undefined : Math.min(100, (r.width / refW) * 100), mw: (r.width / refW) * 100 };
+    const sv = snapLay(mode, v);
+    pos[it.dataset.k] = { x: +sv.x.toFixed(2), y: Math.round(sv.y) };
+    if (sv.w) pos[it.dataset.k].w = +sv.w.toFixed(2);
+  }
+  return pos;
+}
+function setLayout(mode, pos) {
+  draft.theme = Object.assign({}, draft.theme, { layout: { mode, pos: pos || layoutOf(draft.theme).pos } });
+}
+function decorateEditing() {
+  const ph = phoneEl(), lay = layoutOf(draft.theme);
+  const on = editing && lay.mode !== "stack";
+  ph.classList.toggle("editing", on);
+  if (!on) return;
+  for (const it of $("preview").querySelectorAll(".canvas > [data-k]")) {
+    if (!it.classList.contains("avw") && !it.classList.contains("ic-only")) it.insertAdjacentHTML("beforeend", '<i class="rz" aria-hidden="true"></i>');
+  }
+  applyLayout($("preview"), lay, 160);
+}
+function layoutClick(b) {
+  const what = b.dataset.lay, lay = layoutOf(draft.theme);
+  if (what === "edit") { editing = !editing; }
+  else if (what === "reset") { if (!confirm("Put everything back in its starting spot?")) return; setLayout(lay.mode, captureLayout(lay.mode)); editing = true; }
+  else if (what !== lay.mode) {
+    if (what === "stack") setLayout("stack", lay.pos);
+    else if (lay.mode === "stack" && !Object.keys(lay.pos).length) { setLayout(what, captureLayout(what)); }
+    else {
+      const pos = {};
+      for (const [k, v] of Object.entries(lay.pos)) { const sv = snapLay(what, Object.assign({ mw: v.w || 20 }, v)); pos[k] = { x: +sv.x.toFixed(2), y: sv.y }; if (sv.w) pos[k].w = +sv.w.toFixed(2); }
+      setLayout(what, what === "grid" ? pos : lay.pos);
+    }
+    editing = what !== "stack";
+  }
+  renderPanel(); touch();
+  if (editing && innerWidth < 920) phoneEl().scrollIntoView({ behavior: "smooth", block: "center" });
+}
+(function wireDrag() {
+  const pv = $("preview");
+  let st = null;
+  pv.addEventListener("click", (e) => { if (phoneEl().classList.contains("editing")) e.preventDefault(); }, true);
+  pv.addEventListener("pointerdown", (e) => {
+    if (!phoneEl().classList.contains("editing")) return;
+    const it = e.target.closest(".canvas > [data-k]");
+    if (!it) return;
+    e.preventDefault();
+    const cv = it.parentElement, lay = layoutOf(draft.theme);
+    const W = cv.clientWidth;
+    const cur = lay.pos[it.dataset.k] || { x: 50, y: it.offsetTop };
+    st = { it, cv, W, mode: lay.mode, k: it.dataset.k, sx: e.clientX, sy: e.clientY, x: cur.x, y: cur.y,
+      w: cur.w || (it.offsetWidth / W) * 100, fixed: it.classList.contains("avw") || it.classList.contains("ic-only"),
+      resize: e.target.classList.contains("rz") };
+    it.classList.add("drag");
+    it.setPointerCapture(e.pointerId);
+  });
+  pv.addEventListener("pointermove", (e) => {
+    if (!st) return;
+    const dx = e.clientX - st.sx, dy = e.clientY - st.sy;
+    let v;
+    if (st.resize) {
+      const left = st.x - st.w / 2;
+      let w = Math.min(100 - left, Math.max(12, st.w + (dx / st.W) * 100));
+      if (st.mode === "grid") { const col = 100 / GRID_COLS; w = Math.min(100 - left, Math.max(col * 2, Math.round(w / col) * col)); }
+      v = { x: left + w / 2, y: st.y, w };
+    } else {
+      const w = st.w;
+      v = snapLay(st.mode, { x: st.x + (dx / st.W) * 100, y: st.y + dy, w: st.fixed ? undefined : w, mw: w });
+      v.x = Math.min(100 - w / 2, Math.max(w / 2, v.x));
+      v.y = Math.max(0, v.y);
+      if (!st.fixed) v.w = w;
+    }
+    st.v = v;
+    st.it.style.left = v.x + "%"; st.it.style.top = v.y + "px";
+    if (v.w && !st.fixed) st.it.style.width = v.w + "%";
+    const need = st.it.offsetTop + st.it.offsetHeight + 160;
+    if (need > st.cv.offsetHeight) st.cv.style.height = need + "px";
+  });
+  const end = () => {
+    if (!st) return;
+    const s0 = st; st = null;
+    s0.it.classList.remove("drag");
+    if (!s0.v) return;
+    const lay = layoutOf(draft.theme);
+    const pos = Object.assign({}, lay.pos);
+    pos[s0.k] = { x: +s0.v.x.toFixed(2), y: Math.round(s0.v.y) };
+    if (s0.v.w && !s0.fixed) pos[s0.k].w = +s0.v.w.toFixed(2);
+    // Give everything else a fixed spot too, so nothing jumps around after the first move.
+    for (const it of s0.cv.querySelectorAll(":scope > [data-k]")) {
+      if (!pos[it.dataset.k]) pos[it.dataset.k] = { x: +((it.offsetLeft / s0.W) * 100).toFixed(2), y: it.offsetTop };
+    }
+    setLayout(lay.mode, pos);
+    const keep = $("preview").scrollTop;
+    touch();
+    $("preview").scrollTop = keep;
+  };
+  pv.addEventListener("pointerup", end);
+  pv.addEventListener("pointercancel", end);
+})();
 
 // ---- Cfgs: saved designs you can switch between, share as a code, or import.
 const CFG_MAX = 20;
