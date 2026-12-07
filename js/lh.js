@@ -786,6 +786,25 @@ function applyDecor(el, p, preview) {
   el.querySelectorAll(".links .lk").forEach((a, i) => a.style.setProperty("--i", i));
 }
 
+// Pulls the account name out of a link, e.g. https://tiktok.com/@spazzy -> @spazzy. Empty when there isn't one.
+export function handleFromUrl(type, url) {
+  const raw = String(url || "").trim();
+  if (!raw) return "";
+  if (type === "email" || /^mailto:/i.test(raw)) return raw.replace(/^mailto:/i, "").split("?")[0];
+  let u;
+  try { u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw); } catch { return ""; }
+  const host = u.hostname.replace(/^www\./, "");
+  if (type === "link" || !PLATFORMS[type]) return host + (u.pathname.length > 1 ? u.pathname.replace(/\/$/, "") : "");
+  const skip = new Set(["add", "u", "user", "users", "in", "id", "c", "channel", "profile", "profiles", "artist", "invite"]);
+  const segs = u.pathname.split("/").map((x) => decodeURIComponent(x)).filter(Boolean).filter((x) => !skip.has(x.toLowerCase()));
+  let name = segs[0] || "";
+  if (type === "discord") return name ? (host.includes("discord.gg") ? "discord.gg/" : "") + name : "";
+  if (type === "cashapp") return name ? "$" + name.replace(/^\$/, "") : "";
+  name = name.replace(/^@/, "");
+  if (!name || name.length > 32 || /^\d{6,}$/.test(name) || /^[A-Za-z0-9_-]{22,}$/.test(name)) return "";
+  return "@" + name;
+}
+
 export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
@@ -798,9 +817,10 @@ export function renderPage(el, p, { preview = false } = {}) {
     : '<div class="av" aria-hidden="true">' + initial + "</div>";
   const links = (p.links || []).filter((l) => l.on !== false && safeUrl(l.url));
   const iconsOnly = !!(p.theme && p.theme.iconsOnly);
+  const showHandle = !!(p.theme && p.theme.showHandle);
   const items = links.map((l) => {
     const pl = PLATFORMS[l.type] || PLATFORMS.link;
-    const label = l.label || pl.name;
+    const label = (showHandle && handleFromUrl(l.type, l.url)) || l.label || pl.name;
     if (iconsOnly) {
       return '<a class="lk ic-only" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
     }
