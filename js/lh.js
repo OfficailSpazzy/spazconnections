@@ -835,7 +835,7 @@ export function renderPage(el, p, { preview = false } = {}) {
     + (p.bio ? '<p class="bio">' + esc(p.bio) + "</p>" : "")
     + soundHtml(p.sound, preview)
     + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
-    + '<a class="foot" href="/index.html">Made with SpazConnections</a>'
+    + ''
     + musicHtml(p.music, preview);
   applyDecor(el, p, preview);
   applyBacklight(el, p.sound);
