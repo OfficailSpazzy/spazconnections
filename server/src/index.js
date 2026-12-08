@@ -18,7 +18,7 @@ function cors(req, env) {
     Vary: "Origin"
   };
 }
-const json = (data, status, headers) => new Response(JSON.stringify(data), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json" }, headers) });
+const json = (data, status, headers) => new Response(JSON.stringify(data), { status: status || 200, headers: Object.assign({ "Content-Type": "application/json", "Cache-Control": "no-store" }, headers) });
 class HttpError extends Error { constructor(status, msg) { super(msg); this.status = status; } }
 
 async function wix(env, method, path, body) {
@@ -101,9 +101,19 @@ function publicMod(m, username) {
   return { site, users: username ? { [username]: u } : {} };
 }
 
+async function usernameOf(env, memberId) {
+  const r = (await query(env, "Profiles", { _owner: memberId }, { one: true }))[0];
+  return r ? String(r.username || "") : "";
+}
 async function accessStatus(env, memberId) {
   if (!memberId) return "none";
   if (memberId === env.ADMIN_ID) return "approved";
+  // Banned accounts never get into the shop.
+  const uname = await usernameOf(env, memberId);
+  if (uname) {
+    const ban = (await query(env, "Moderation", { target: "u:" + uname }, { one: true }))[0];
+    if (ban && parse(ban.data).banned) return "denied";
+  }
   const row = (await query(env, "Moderation", { target: "a:" + memberId }, { one: true }))[0];
   const st = row && parse(row.data).status;
   if (st === "approved" || st === "denied") return st;
@@ -111,10 +121,74 @@ async function accessStatus(env, memberId) {
   return mine.length ? "pending" : "none";
 }
 
+
+// ---------- shop: private images, product shapes, checkout ----------
+const IMG_TTL = 3600; // signed image links last an hour
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+async function hmac(env, text) {
+  const k = await crypto.subtle.importKey("raw", new TextEncoder().encode(env.IMG_SIGNING_KEY), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return b64url(await crypto.subtle.sign("HMAC", k, new TextEncoder().encode(text)));
+}
+async function signedImage(env, base, ref) {
+  if (!ref) return "";
+  if (!String(ref).startsWith("kv:")) return ref; // older public image link
+  const key = String(ref).slice(3), exp = Math.floor(Date.now() / 1000) + IMG_TTL;
+  return base + "/img/" + encodeURIComponent(key) + "?e=" + exp + "&s=" + (await hmac(env, key + "." + exp));
+}
+// What an approved member sees: no checkout links, no Shopify IDs, short-lived image link.
+async function memberProduct(env, base, x) {
+  return {
+    _id: x._id, name: x.name, price: x.price, description: x.description, category: x.category,
+    soldOut: !!x.soldOut, buyable: !x.soldOut && !!(x.buyUrl || x.shopifyVariantId),
+    image: await signedImage(env, base, x.image)
+  };
+}
+// What the admin sees: everything, plus a viewable image link.
+async function adminProduct(env, base, x) {
+  return Object.assign({}, x, { imageRef: x.image || "", image: await signedImage(env, base, x.image) });
+}
+async function shopifyCheckout(env, variantId) {
+  const gid = String(variantId).startsWith("gid://") ? variantId : "gid://shopify/ProductVariant/" + variantId;
+  const r = await fetch("https://" + env.SHOPIFY_DOMAIN + "/api/2025-10/graphql.json", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Shopify-Storefront-Access-Token": env.SHOPIFY_STOREFRONT_TOKEN },
+    body: JSON.stringify({
+      query: "mutation($lines:[CartLineInput!]!){cartCreate(input:{lines:$lines}){cart{checkoutUrl} userErrors{message}}}",
+      variables: { lines: [{ merchandiseId: gid, quantity: 1 }] }
+    })
+  });
+  const d = await r.json().catch(() => ({}));
+  const c = d && d.data && d.data.cartCreate;
+  if (!r.ok || !c || !c.cart) throw new HttpError(502, "Checkout isn't available right now." + (c && c.userErrors && c.userErrors[0] ? " " + c.userErrors[0].message : ""));
+  return c.cart.checkoutUrl;
+}
+
 // ---------- routes ----------
 async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, "") || "/";
   const m = req.method;
+  const base = url.origin;
+
+  // Private product image: only works with a fresh signed link handed to an approved member.
+  const im = p.match(/^\/img\/([\w-]+)$/);
+  if (im && m === "GET") {
+    const exp = +url.searchParams.get("e") || 0, sig = url.searchParams.get("s") || "";
+    if (exp < Date.now() / 1000 || sig !== (await hmac(env, im[1] + "." + exp))) return new Response("Link expired", { status: 403 });
+    const obj = await env.SHOP_IMAGES.getWithMetadata(im[1], { type: "arrayBuffer" });
+    if (!obj.value) return new Response("Not found", { status: 404 });
+    return new Response(obj.value, { headers: { "Content-Type": (obj.metadata && obj.metadata.type) || "image/jpeg", "Cache-Control": "private, max-age=" + Math.max(0, exp - Math.floor(Date.now() / 1000)), "X-Content-Type-Options": "nosniff" } });
+  }
+  if (p === "/admin/image" && m === "POST") {
+    await needAdmin(req, env);
+    const type = (req.headers.get("Content-Type") || "").split(";")[0];
+    if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new HttpError(400, "Upload a JPG, PNG, WebP or GIF.");
+    const buf = await req.arrayBuffer();
+    if (buf.byteLength > 5 * 1024 * 1024) throw new HttpError(400, "Image too big (5 MB max).");
+    const key = "img_" + crypto.randomUUID().replace(/-/g, "");
+    await env.SHOP_IMAGES.put(key, buf, { metadata: { type } });
+    return { ref: "kv:" + key, url: await signedImage(env, base, "kv:" + key) };
+  }
+
   const body = m === "POST" ? await req.json().catch(() => ({})) : {};
 
   if (p === "/" || p === "/health") return { ok: true, service: "spazconnections-api" };
@@ -148,20 +222,38 @@ async function route(req, env, url) {
     const me = await needMember(req);
     if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
     const all = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
-    return { items: me.id === env.ADMIN_ID ? all : all.filter((x) => !x.hidden) };
+    const shown = me.id === env.ADMIN_ID ? all : all.filter((x) => !x.hidden);
+    return { items: await Promise.all(shown.map((x) => memberProduct(env, base, x))) };
+  }
+  // Checkout: only approved members, only for products that are for sale. Every attempt is logged.
+  if (p === "/shop/checkout" && m === "POST") {
+    const me = await needMember(req);
+    if (env.RL) { const { success } = await env.RL.limit({ key: "checkout:" + me.id }); if (!success) throw new HttpError(429, "Slow down a little."); }
+    if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
+    const id = String(body.productId || "");
+    const x = (await query(env, "Products", { _id: id }, { one: true }))[0];
+    if (!x || (x.hidden && me.id !== env.ADMIN_ID)) throw new HttpError(404, "That item isn't available.");
+    if (x.soldOut) throw new HttpError(409, "Sold out.");
+    let url = "", kind = "";
+    if (x.shopifyVariantId && env.SHOPIFY_DOMAIN && env.SHOPIFY_STOREFRONT_TOKEN) { url = await shopifyCheckout(env, x.shopifyVariantId); kind = "shopify"; }
+    else if (x.buyUrl) { url = x.buyUrl; kind = "link"; }
+    else throw new HttpError(409, "This item isn't for sale yet.");
+    await insert(env, "Checkouts", { member: me.id, username: await usernameOf(env, me.id), productId: x._id, productName: x.name, kind }).catch(() => {});
+    return { url };
   }
 
   // Admin only.
   if (p.startsWith("/admin/")) {
     await needAdmin(req, env);
     if (p === "/admin/bootstrap" && m === "GET") {
-      const [profiles, mod, reports, products, apps] = await Promise.all([
+      const [profiles, mod, reports, products, apps, checkouts] = await Promise.all([
         query(env, "Profiles", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 50 }),
         modRows(env), query(env, "Reports", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }] }),
         query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] }),
-        query(env, "Applications", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }] })
+        query(env, "Applications", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }] }),
+        query(env, "Checkouts", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 1 })
       ]);
-      return { profiles, mod: modShape(mod), reports, products, apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
+      return { profiles, mod: modShape(mod), reports, checkouts, products: await Promise.all(products.map((x) => adminProduct(env, base, x))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
     }
     if (p === "/admin/moderation" && m === "POST") {
       const target = String(body.target || "");
@@ -173,12 +265,20 @@ async function route(req, env, url) {
       const data = {
         name: String(x.name || "").slice(0, 80), price: Math.max(0, Math.round((+x.price || 0) * 100) / 100),
         description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: String(x.category || "").slice(0, 30),
-        buyUrl: String(x.buyUrl || ""), soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0
+        buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
+        soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0
       };
-      return { product: x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data) };
+      data.image = String(x.imageRef !== undefined ? x.imageRef : x.image || "");
+      const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
+      return { product: await adminProduct(env, base, saved) };
     }
     const prod = p.match(/^\/admin\/product\/([\w-]+)$/);
-    if (prod && m === "DELETE") { await remove(env, "Products", prod[1]); return { ok: true }; }
+    if (prod && m === "DELETE") {
+      const x = (await query(env, "Products", { _id: prod[1] }, { one: true }))[0];
+      await remove(env, "Products", prod[1]);
+      if (x && String(x.image || "").startsWith("kv:")) await env.SHOP_IMAGES.delete(String(x.image).slice(3));
+      return { ok: true };
+    }
     // Fully delete an account: their page row and their Wix member.
     const mem = p.match(/^\/admin\/member\/([\w-]+)$/);
     if (mem && m === "DELETE") {
@@ -197,9 +297,17 @@ export default {
     const h = cors(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });
     if (!env.WIX_API_KEY) return json({ error: "Server isn't set up yet: add the WIX_API_KEY secret." }, 500, h);
+    if (env.RL) {
+      const ip = req.headers.get("CF-Connecting-IP") || "unknown";
+      const { success } = await env.RL.limit({ key: "ip:" + ip });
+      if (!success) return json({ error: "Too many requests. Try again in a minute." }, 429, Object.assign({ "Retry-After": "60" }, h));
+    }
     try {
-      return json(await route(req, env, new URL(req.url)), 200, h);
+      const out = await route(req, env, new URL(req.url));
+      if (out instanceof Response) { for (const [k, v] of Object.entries(h)) out.headers.set(k, v); return out; }
+      return json(out, 200, h);
     } catch (e) {
+      if (e instanceof Response) return e;
       return json({ error: e.message || "Server error" }, e.status || 500, h);
     }
   }

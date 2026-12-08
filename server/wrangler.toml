@@ -10,3 +10,17 @@ ALLOWED_ORIGINS = "https://spazconnections.com,https://www.spazconnections.com,h
 
 # The Wix API key is a SECRET. Never put it in this file.
 # Add it in Cloudflare: Worker -> Settings -> Variables and Secrets -> Add -> Secret, name WIX_API_KEY.
+
+[[kv_namespaces]]
+binding = "SHOP_IMAGES"
+id = "54f3266f050245c79495c9e69d830d7d"
+
+[[ratelimits]]
+name = "RL"
+namespace_id = "1001"
+  [ratelimits.simple]
+  limit = 120
+  period = 60
+
+# Secrets (set in Cloudflare, never here): WIX_API_KEY, IMG_SIGNING_KEY,
+# and later for Shopify: SHOPIFY_STOREFRONT_TOKEN (+ plain var SHOPIFY_DOMAIN, e.g. "yourshop.myshopify.com")

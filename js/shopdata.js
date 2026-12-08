@@ -64,3 +64,28 @@ export async function loadApplications() {
 export async function setAccess(memberId, username, status, existingRow) {
   return saveModeration("a:" + memberId, { status, username, at: new Date().toISOString() }, existingRow);
 }
+
+// ---- Locked-down shop (server only)
+// Tap "Buy": the server checks you're approved, logs it, and hands back a checkout address.
+export async function checkout(productId) {
+  return (await api("/shop/checkout", { method: "POST", body: { productId }, auth: true })).url;
+}
+
+// Shrink a picture in the browser (GIFs are kept as they are), then store it privately on the server.
+export async function uploadProductImage(file) {
+  let blob = file, type = file.type;
+  if (type !== "image/gif") {
+    const img = await createImageBitmap(file);
+    const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+    const c = document.createElement("canvas");
+    c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    blob = await new Promise((r) => c.toBlob(r, "image/webp", 0.86));
+    type = "image/webp";
+  }
+  const { accessToken } = await import("/js/wix/client.js");
+  const r = await fetch(API_BASE + "/admin/image", { method: "POST", headers: { "Content-Type": type, Authorization: await accessToken() }, body: blob });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error || "Upload failed");
+  return d; // { ref, url }
+}

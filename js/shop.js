@@ -1,7 +1,7 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess } from "/js/shopdata.js?v=4";
+import { loadProducts, money, accessStatus, applyForAccess, checkout } from "/js/shopdata.js?v=5";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
@@ -13,7 +13,7 @@ function img(p, cls) {
 }
 function badge(p) {
   if (p.soldOut) return '<span class="badge out">Sold out</span>';
-  if (!p.buyUrl) return '<span class="badge">Coming soon</span>';
+  if (!p.buyable) return '<span class="badge">Coming soon</span>';
   return "";
 }
 
@@ -29,21 +29,29 @@ function render() {
 }
 
 function openProduct(p) {
-  const buy = p.buyUrl && safeUrl(p.buyUrl);
+
   const m = document.createElement("div");
   m.className = "modal";
   m.innerHTML = '<div class="sheet" role="dialog" aria-label="' + esc(p.name) + '"><button class="x" type="button" aria-label="Close">✕</button><div class="big">' + img(p) + '</div><div class="info">'
     + (p.category ? '<span class="hint">' + esc(p.category) + "</span>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr">' + money(p.price) + "</div>"
     + (p.description ? '<p class="desc">' + esc(p.description) + "</p>" : "")
     + (p.soldOut ? '<button class="btn" disabled>Sold out</button>'
-      : buy ? '<a class="btn" href="' + esc(buy) + '" target="_blank" rel="noopener">Buy now</a>'
+      : p.buyable ? '<button class="btn" type="button" data-buy="' + esc(p._id) + '">Buy now</button><p class="note" data-buymsg></p>'
       : '<button class="btn" disabled>Coming soon</button><p class="note">This item isn\'t for sale yet.</p>')
     + "</div></div>";
   document.body.appendChild(m);
   const close = () => { m.remove(); document.removeEventListener("keydown", esc_); };
   const esc_ = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", esc_);
-  m.addEventListener("click", (e) => { if (e.target === m || e.target.closest(".x")) close(); });
+  m.addEventListener("click", async (e) => {
+    if (e.target === m || e.target.closest(".x")) return close();
+    const b = e.target.closest("[data-buy]");
+    if (!b) return;
+    const note = m.querySelector("[data-buymsg]");
+    b.disabled = true; b.textContent = "Opening checkout…";
+    try { location.href = await checkout(b.dataset.buy); }
+    catch (err) { b.disabled = false; b.textContent = "Buy now"; note.textContent = (err && err.message) || "Couldn't start checkout. Try again."; }
+  });
 }
 
 grid.addEventListener("click", (e) => {

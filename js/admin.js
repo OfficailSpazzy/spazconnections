@@ -1,7 +1,7 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess } from "/js/shopdata.js?v=4";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=5";
 import { uploadImage } from "/js/upload.js?v=13";
 import { API_BASE, api } from "/js/server.js?v=2";
 import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=33";
@@ -269,11 +269,16 @@ $("saveSite").addEventListener("click", async () => {
 });
 
 // ---- Shop products
-let products = [], editing = null;
+let products = [], editing = null, checkouts = [];
+function renderCheckouts() {
+  $("coN").textContent = checkouts.length ? "· " + checkouts.length : "";
+  $("checkouts").innerHTML = '<div class="list">' + (checkouts.length ? checkouts.slice(0, 50).map((c) => '<div class="okrow"><span>@' + esc(c.username || "unknown") + " · " + esc(c.productName || "item") + " <small>" + (c.kind === "shopify" ? "Shopify" : "checkout link") + "</small></span><small>" + ago(c._createdDate) + "</small></div>").join("")
+    : '<div class="empty-state">No checkouts yet.</div>') + "</div>";
+}
 function renderProducts() {
   $("prods").innerHTML = '<div class="list">' + (products.length ? products.map((p, i) => {
     const u = p.image && safeUrl(p.image);
-    const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !p.buyUrl ? "Coming soon" : ""].filter(Boolean).join(" · ");
+    const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !(p.buyUrl || p.shopifyVariantId) ? "Coming soon" : p.shopifyVariantId ? "Shopify" : "Checkout link"].filter(Boolean).join(" · ");
     return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? '<img class="th" src="' + esc(u) + '" alt="">' : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
       + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + (p.category ? " · " + esc(p.category) : "") + (state ? " · " + state : "") + "</small></div>"
       + '<div class="acts"><button type="button" class="icon-btn" data-p="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="icon-btn" data-p="down" aria-label="Move down"' + (i < products.length - 1 ? "" : " disabled") + '>↓</button>'
@@ -283,12 +288,13 @@ function renderProducts() {
 function editorHtml(p) {
   const u = p.image && safeUrl(p.image);
   return '<div class="editor"><h3>' + (p._id ? "Edit product" : "New product") + "</h3>"
-    + '<div class="ed-img">' + (u ? '<img class="th" src="' + esc(u) + '" alt="">' : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">' + (u ? "Replace image" : "Upload image") + '</label><input id="pImg" type="file" accept="image/*" hidden><p class="hint" id="pImgS" style="margin-top:6px">Square images look best.</p></div></div>'
+    + '<div class="ed-img">' + (u ? '<img class="th" src="' + esc(u) + '" alt="">' : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">' + (u ? "Replace image" : "Upload image") + '</label><input id="pImg" type="file" accept="image/*" hidden><p class="hint" id="pImgS" style="margin-top:6px">Stored privately. Only approved members can load it.</p></div></div>'
     + '<div class="three"><div class="field"><label for="pName">Name</label><input class="inp" id="pName" maxlength="80" value="' + esc(p.name || "") + '"></div>'
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
     + '<div class="field"><label for="pCat">Category</label><input class="inp" id="pCat" maxlength="30" placeholder="e.g. Merch" value="' + esc(p.category || "") + '"></div></div>'
     + '<div class="field"><label for="pDesc">Description</label><textarea class="inp" id="pDesc" maxlength="1000">' + esc(p.description || "") + "</textarea></div>"
-    + '<div class="field"><label for="pBuy">Buy link (optional)</label><input class="inp" id="pBuy" placeholder="Paste a Stripe, PayPal or other checkout link later" value="' + esc(p.buyUrl || "") + '"></div>'
+    + '<div class="field"><label for="pShop">Shopify variant ID (optional)</label><input class="inp" id="pShop" inputmode="numeric" placeholder="Used once Shopify is connected" value="' + esc(p.shopifyVariantId || "") + '"></div>'
+    + '<div class="field"><label for="pBuy">Checkout link (optional, private)</label><input class="inp" id="pBuy" placeholder="Stripe or PayPal link. Only approved members are sent here." value="' + esc(p.buyUrl || "") + '"></div>'
     + '<div class="group"><label>Sold out<input type="checkbox" id="pSold"' + (p.soldOut ? " checked" : "") + '></label><label>Hide from shop<input type="checkbox" id="pHide"' + (p.hidden ? " checked" : "") + "></label></div>"
     + '<div class="actions"><button type="button" class="btn sm" data-p="save">Save product</button><button type="button" class="btn sm ghost" data-p="cancel">Cancel</button>'
     + (p._id ? '<button type="button" class="btn sm warn" data-p="delete">Delete</button>' : "") + "</div></div>";
@@ -312,13 +318,13 @@ $("prodEdit").addEventListener("change", async (e) => {
   if (e.target.id !== "pImg" || !e.target.files[0]) return;
   $("pImgS").textContent = "Uploading…";
   try {
-    const url = await uploadImage(e.target.files[0], 1000);
-    readEditor(); editing.image = url;
+    const up = await uploadProductImage(e.target.files[0]);
+    readEditor(); editing.imageRef = up.ref; editing.image = up.url;
     $("prodEdit").innerHTML = editorHtml(editing);
   } catch (err) { $("pImgS").textContent = "Upload failed: " + (err && err.message ? err.message : "error"); }
 });
 function readEditor() {
-  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked });
+  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), shopifyVariantId: $("pShop").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked });
 }
 $("prodEdit").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-p]");
@@ -398,9 +404,9 @@ async function boot(member) {
   }
   if (API_BASE) {
     const d = await api("/admin/bootstrap", { auth: true });
-    accounts = toAccounts(d.profiles); mod = d.mod; reports = d.reports; products = d.products; apps = d.apps;
+    accounts = toAccounts(d.profiles); mod = d.mod; reports = d.reports; products = d.products; apps = d.apps; checkouts = d.checkouts || [];
     $("gate").hidden = true; $("app").hidden = false;
-    renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess();
+    renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess(); renderCheckouts();
     return;
   }
   const [a, m, r, pr, ap] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => []), loadProducts({ includeHidden: true }).catch(() => []), loadApplications().catch(() => [])]);
