@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shop — SpazConnections</title>
+<meta name="description" content="The SpazConnections shop.">
+<meta property="og:title" content="SpazConnections Shop">
+<meta property="og:description" content="The SpazConnections shop.">
+<meta name="theme-color" content="#fafaf9">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=30">
+<style>
+.wrap{max-width:1040px;margin:0 auto;padding:32px max(4vw,16px) 100px}
+.head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
+.head h1{font-size:32px;font-weight:800;letter-spacing:-.03em}
+.head p{color:var(--mute);margin-top:4px}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.chip{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:600 14px Inter,sans-serif;color:var(--ink2);cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.prod{display:grid;grid-template-rows:auto 1fr;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-lg);overflow:hidden;cursor:pointer;text-align:left;padding:0;font:inherit;color:inherit;transition:transform .15s,box-shadow .15s}
+.prod:hover{transform:translateY(-2px);box-shadow:var(--shadow)}
+.prod .img{aspect-ratio:1;background:var(--line2);position:relative;overflow:hidden}
+.prod .img img{width:100%;height:100%;object-fit:cover;display:block}
+.prod .img .ph{position:absolute;inset:0;display:grid;place-items:center;font-size:40px;font-weight:800;color:var(--line)}
+.badge{position:absolute;left:10px;top:10px;padding:4px 10px;border-radius:999px;background:rgba(255,255,255,.92);font-size:12px;font-weight:700;color:var(--ink)}
+.badge.out{background:var(--ink);color:#fff}
+.prod .body{padding:14px 16px 16px;display:grid;gap:4px;align-content:start}
+.prod .cat{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.05em}
+.prod .nm{font-weight:600;font-size:16px}
+.prod .pr{font-weight:700;margin-top:4px}
+.empty{max-width:440px;margin:40px auto;text-align:center;display:grid;gap:8px;padding:40px 24px;border:1px dashed var(--line);border-radius:var(--r-lg)}
+.empty h2{font-size:20px}.empty p{color:var(--mute)}
+.skel-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
+.skel-grid i{aspect-ratio:.8;border-radius:var(--r-lg);background:linear-gradient(90deg,var(--line2),#fff,var(--line2));background-size:200% 100%;animation:sk 1.2s linear infinite}
+@keyframes sk{to{background-position:-200% 0}}
+.modal{position:fixed;inset:0;z-index:100;background:rgba(12,12,14,.5);display:grid;place-items:center;padding:16px}
+.sheet{width:100%;max-width:760px;max-height:calc(100dvh - 32px);overflow:auto;background:var(--surface);border-radius:var(--r-lg);display:grid;grid-template-columns:1fr 1fr;position:relative}
+.sheet .big{aspect-ratio:1;background:var(--line2);position:relative}
+.sheet .big img{width:100%;height:100%;object-fit:cover;display:block}
+.sheet .info{padding:28px;display:grid;gap:10px;align-content:start}
+.sheet h2{font-size:24px;letter-spacing:-.02em}
+.sheet .pr{font-size:20px;font-weight:700}
+.sheet .desc{color:var(--ink2);white-space:pre-line;line-height:1.6}
+.sheet .btn{margin-top:8px;width:100%}
+.sheet .note{font-size:13px;color:var(--mute);text-align:center}
+.x{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:18px;cursor:pointer;z-index:1}
+[hidden]{display:none!important}
+@media (max-width:640px){.grid,.skel-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.prod .body{padding:10px 12px 12px}.prod .nm{font-size:14px}.sheet{grid-template-columns:1fr}.head h1{font-size:26px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a>
+  <nav id="session"></nav>
+</header>
+<main class="wrap">
+  <div class="head"><div><h1>Shop</h1><p>Stuff from SpazConnections.</p></div></div>
+  <div class="chips" id="chips" hidden></div>
+  <div id="grid"><div class="skel-grid"><i></i><i></i><i></i><i></i></div></div>
+</main>
+<script type="module">import("/js/shop.js?t=" + Date.now());</script>
+</body>
+</html>

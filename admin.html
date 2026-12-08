@@ -20,7 +20,7 @@
 .stat b{display:block;font-size:20px;font-weight:700;letter-spacing:-.01em}
 .stat span{font-size:13px;color:var(--mute)}
 .stat .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:6px;vertical-align:3px}
-.seg{max-width:420px;margin-bottom:24px}
+.seg{max-width:520px;margin-bottom:24px}
 .seg .n{font-weight:500;color:var(--mute);margin-left:4px}
 .sec{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
 .block{margin-bottom:28px}
@@ -77,6 +77,20 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
 .info-col{display:grid;gap:18px;min-width:0}
 .phone{width:100%;max-width:240px;aspect-ratio:9/19;border-radius:40px;padding:8px;background:#0c0c0e;box-shadow:0 24px 50px -20px rgba(30,20,80,.25)}
 .phone .lh{height:100%;border-radius:32px;overflow:auto;padding-top:44px}
+.shop-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.shop-head a{color:var(--ink2)}
+.prow{display:grid;grid-template-columns:48px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 16px}
+.prow+.prow{border-top:1px solid var(--line)}
+.prow .th{width:48px;height:48px;border-radius:10px;background:var(--line2);object-fit:cover;display:grid;place-items:center;font-weight:700;color:var(--mute)}
+.prow .acts{display:flex;gap:4px;align-items:center}
+.icon-btn{width:34px;height:34px;border-radius:9px;border:0;background:transparent;color:var(--mute);cursor:pointer;font-size:15px}
+.icon-btn:hover{background:var(--line2);color:var(--ink)}
+.icon-btn:disabled{opacity:.3;cursor:default}
+.editor{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:14px;display:grid;gap:14px}
+.editor h3{font-size:16px}
+.ed-img{display:flex;gap:12px;align-items:center}
+.ed-img .th{width:72px;height:72px;border-radius:12px;background:var(--line2);object-fit:cover;flex:none}
+.three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
 [hidden]{display:none!important}
 @media (max-width:640px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -86,6 +100,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   .acct-row{grid-template-columns:36px minmax(0,1fr) 16px}.acct-row .flags{grid-column:2;grid-row:2;margin-top:-4px}
   .acct-body{padding-left:16px}
   .two{grid-template-columns:1fr}
+  .three{grid-template-columns:1fr 1fr}.three .field:first-child{grid-column:1/-1}
   .view{grid-template-columns:1fr}.pv-col{position:static}
 }
 </style>
@@ -102,6 +117,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   <div class="seg" role="tablist">
     <button type="button" role="tab" data-t="accounts" aria-selected="true">Accounts</button>
     <button type="button" role="tab" data-t="reports" aria-selected="false">Reports<span class="n" id="repN"></span></button>
+    <button type="button" role="tab" data-t="shop" aria-selected="false">Shop</button>
     <button type="button" role="tab" data-t="site" aria-selected="false">Site</button>
   </div>
   <section id="tab-accounts">
@@ -115,6 +131,11 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   <section id="tab-reports" hidden>
     <div class="rep-tools"><label class="check"><input type="checkbox" id="showDone"> Show dismissed</label></div>
     <div id="reports"></div>
+  </section>
+  <section id="tab-shop" hidden>
+    <div class="shop-head"><p class="hint">Products show on <a href="/shop/" target="_blank" rel="noopener">spazconnections.com/shop</a>. Without a buy link they show as "Coming soon".</p><button type="button" class="btn sm" id="addProd">Add product</button></div>
+    <div id="prodEdit"></div>
+    <div id="prods"></div>
   </section>
   <section id="tab-site" hidden>
     <div class="block">
