@@ -116,6 +116,12 @@ form.addEventListener("submit", async (e) => {
     }
     try { localStorage.setItem("sc_claim", v); } catch {}
   }
+  if (mode === "up") {
+    const site = await import("/js/mod.js?v=30").then((m) => m.loadModeration([])).then((m) => m.site).catch(() => ({}));
+    if (site.signupsClosed) { msg.textContent = "New sign-ups are closed right now. Check back later."; return; }
+    const bad = (site.blockedWords || []).find((w) => w && uInp.value.toLowerCase().includes(String(w).toLowerCase()));
+    if (bad) { msg.textContent = "That username isn't allowed. Pick another one."; uInp.focus(); return; }
+  }
   const token = captcha ? captcha.token() : "";
   if (mode === "up" && !token) { msg.textContent = "Tick \"I'm not a robot\" first."; showCaptcha(); return; }
   const btn = $("submit");

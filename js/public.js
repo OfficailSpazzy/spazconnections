@@ -1,4 +1,5 @@
-import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=29";
+import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=30";
+import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=30";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);
@@ -14,7 +15,15 @@ async function load() {
     return;
   }
   try {
-    const p = await profileByUsername(username);
+    const [p0, mod] = await Promise.all([profileByUsername(username), loadModeration([username]).catch(() => ({ site: {}, users: {} }))]);
+    const ann = announcementHtml(mod.site);
+    if (ann) document.body.insertAdjacentHTML("afterbegin", ann);
+    if (p0 && (mod.users[p0.username] || {}).banned) {
+      el.innerHTML = "<h1>Page unavailable</h1><p class=\"bio\">This page was removed for breaking the SpazConnections rules.</p>";
+      document.title = "Unavailable | SpazConnections";
+      return;
+    }
+    const p = p0 && moderate(p0, mod);
     if (!p) {
       el.innerHTML = "<h1>Page not found</h1><p class=\"bio\">Nobody has claimed @" + esc(username) + " yet.</p>"
         + '<div class="links"><a class="lk" style="--p-btn:#7c5cff;--p-btn-text:#fff;--p-radius:999px" href="/login.html?mode=up&returnTo=/dashboard.html"><span class="tx" style="text-align:center">Claim it now</span></a></div>';
@@ -33,8 +42,45 @@ async function load() {
     setMeta("description", p.bio || "All of " + name + "'s links in one place.");
     setMeta("og:title", name);
     setMeta("og:description", p.bio || "All my links in one place.");
+    addReport(p.username);
   } catch {
     el.innerHTML = '<h1>Couldn\'t load this page</h1><p class="bio">Check your connection and refresh.</p>';
   }
 }
 load();
+
+// Small "Report" link at the very bottom so visitors can flag a page for the admin.
+function addReport(target) {
+  const a = document.createElement("button");
+  a.type = "button"; a.className = "report-link"; a.textContent = "⚑ Report this page";
+  el.appendChild(a);
+  a.addEventListener("click", () => {
+    const d = document.createElement("div");
+    d.className = "rep-modal";
+    d.innerHTML = '<form class="rep-card"><h2>Report @' + esc(target) + '</h2><p>Why are you reporting this page?</p>'
+      + REPORT_REASONS.map((r, i) => '<label class="rep-opt"><input type="radio" name="r" value="' + esc(r) + '"' + (i ? "" : " checked") + "> " + esc(r) + "</label>").join("")
+      + '<textarea name="d" maxlength="400" placeholder="Anything else we should know? (optional)"></textarea>'
+      + '<p class="rep-msg" aria-live="polite"></p><div class="rep-row"><button type="button" class="rep-cancel">Cancel</button><button type="submit" class="rep-send">Send report</button></div></form>';
+    document.body.appendChild(d);
+    const f = d.querySelector("form"), msg = d.querySelector(".rep-msg");
+    const close = () => d.remove();
+    d.addEventListener("click", (e) => { if (e.target === d) close(); });
+    d.querySelector(".rep-cancel").addEventListener("click", close);
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const key = "sc_rep_" + target;
+      try { if (Date.now() - Number(localStorage.getItem(key) || 0) < 3600e3) { msg.textContent = "You already reported this page. Thanks!"; return; } } catch {}
+      f.querySelector(".rep-send").disabled = true;
+      msg.textContent = "Sending…";
+      try {
+        await sendReport(target, f.r.value, f.d.value.trim());
+        try { localStorage.setItem(key, String(Date.now())); } catch {}
+        f.innerHTML = "<h2>Thanks</h2><p>Your report was sent to the admin.</p>";
+        setTimeout(close, 1800);
+      } catch {
+        msg.textContent = "Couldn't send. Try again.";
+        f.querySelector(".rep-send").disabled = false;
+      }
+    });
+  });
+}

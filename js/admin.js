@@ -1,0 +1,235 @@
+import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
+import { queryItems } from "/js/wix/items.js";
+import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl } from "/js/lh.js?v=30";
+import { ADMIN_ID, loadModeration, saveModeration, loadReports } from "/js/mod.js?v=30";
+
+const $ = (id) => document.getElementById(id);
+const WEEK = 7 * 864e5;
+let accounts = [], mod = { site: {}, users: {}, rows: {} }, reports = [], open = new Set();
+
+const parse = (s, d) => { try { return JSON.parse(s || "") ?? d; } catch { return d; } };
+const when = (iso) => { if (!iso) return "unknown"; const d = new Date(iso); return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
+const ago = (iso) => {
+  const s = (Date.now() - new Date(iso)) / 1000;
+  if (!iso || isNaN(s)) return "";
+  if (s < 3600) return Math.max(1, Math.round(s / 60)) + "m ago";
+  if (s < 86400) return Math.round(s / 3600) + "h ago";
+  return Math.round(s / 86400) + "d ago";
+};
+
+async function loadAccounts() {
+  const all = [];
+  let skip = 0, page;
+  do {
+    page = await queryItems(COLLECTION, { limit: 100, skip, sort: [{ field: "_createdDate", direction: "desc" }] });
+    all.push(...page.items);
+    skip += 100;
+  } while (page.hasNext && skip < 5000);
+  return all.map((it) => ({
+    id: it._id, owner: it._owner, username: it.username || "", name: it.displayName || "", bio: it.bio || "",
+    avatar: it.avatar || "", links: parse(it.links, []) || [], created: it._createdDate, updated: it._updatedDate
+  }));
+}
+
+const dismissed = () => new Set((mod.site && mod.site.dismissed) || []);
+const openReports = () => { const d = dismissed(); return reports.filter((r) => !d.has(r._id)); };
+const modOf = (u) => mod.users[u] || {};
+
+function renderStats() {
+  const now = Date.now();
+  const fresh = accounts.filter((a) => now - new Date(a.created) < WEEK).length;
+  const banned = accounts.filter((a) => modOf(a.username).banned).length;
+  const rep = openReports().length;
+  $("stats").innerHTML = [[accounts.length, "Accounts"], [fresh, "Joined this week"], [banned, "Banned"], [rep, "Open reports", rep ? "warn" : ""]]
+    .map(([n, l, c]) => '<div class="stat ' + (c || "") + '"><b>' + n + "</b><span>" + l + "</span></div>").join("");
+  $("repN").hidden = !rep;
+  $("repN").textContent = rep;
+}
+
+function tagsFor(a) {
+  const m = modOf(a.username), t = [];
+  if (a.owner === ADMIN_ID) t.push('<span class="tag me">Admin</span>');
+  if (m.banned) t.push('<span class="tag ban">Banned</span>');
+  if (m.verified) t.push('<span class="tag ver">✓ Verified</span>');
+  if (m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia) t.push('<span class="tag hid">Limited</span>');
+  const r = openReports().filter((x) => x.target === a.username).length;
+  if (r) t.push('<span class="tag ban">⚑ ' + r + "</span>");
+  return t.join("");
+}
+
+function accountBody(a) {
+  const m = modOf(a.username), me = a.owner === ADMIN_ID;
+  const tg = (id, label, on) => '<label class="toggle">' + label + '<input type="checkbox" data-f="' + id + '"' + (on ? " checked" : "") + "></label>";
+  const links = a.links.length
+    ? a.links.map((l) => { const u = safeUrl(l.url); return "• " + esc((PLATFORMS[l.type] || PLATFORMS.link).name) + ": " + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener nofollow">' + esc(l.url) + "</a>" : esc(l.url || "")) + (l.on === false ? " (hidden by them)" : ""); }).join("<br>")
+    : "No links";
+  return '<div class="meta">Joined ' + when(a.created) + " · Last edited " + (ago(a.updated) || "unknown")
+    + (a.bio ? "<br>Bio: " + esc(a.bio) : "") + "<br>" + links + "</div>"
+    + '<div class="grid2">' + tg("verified", "✓ Verified badge", m.verified) + tg("hideAvatar", "Hide their picture", m.hideAvatar)
+    + tg("hideBio", "Hide their bio", m.hideBio) + tg("hideLinks", "Hide their links", m.hideLinks) + tg("hideMedia", "Hide their video & music", m.hideMedia) + "</div>"
+    + '<div class="field"><label>Admin note (only you see this)</label><input class="inp" data-f="note" maxlength="300" value="' + esc(m.note || "") + '"></div>'
+    + (me ? "" : '<div class="field"><label>Ban reason (shown to them)</label><input class="inp" data-f="reason" maxlength="200" placeholder="e.g. Spam links" value="' + esc(m.reason || "") + '"></div>')
+    + '<div class="row-actions"><button type="button" class="btn sm" data-act="save">Save changes</button>'
+    + '<a class="btn sm ghost" href="' + esc(pageUrl(a.username)) + '" target="_blank" rel="noopener">View page ↗</a>'
+    + (me ? "" : m.banned ? '<button type="button" class="btn sm ghost" data-act="unban">Unban</button>' : '<button type="button" class="btn sm danger" data-act="ban">Ban account</button>')
+    + "</div>";
+}
+
+function renderAccounts() {
+  const q = $("q").value.trim().toLowerCase().replace(/^@/, ""), f = $("filter").value, so = $("sort").value;
+  const now = Date.now(), repT = new Set(openReports().map((r) => r.target));
+  let list = accounts.filter((a) => {
+    const m = modOf(a.username);
+    if (q && !(a.username.includes(q) || a.name.toLowerCase().includes(q) || a.bio.toLowerCase().includes(q))) return false;
+    if (f === "new") return now - new Date(a.created) < WEEK;
+    if (f === "banned") return m.banned;
+    if (f === "verified") return m.verified;
+    if (f === "limited") return m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia;
+    if (f === "reported") return repT.has(a.username);
+    return true;
+  });
+  list.sort((x, y) => so === "old" ? new Date(x.created) - new Date(y.created) : so === "az" ? x.username.localeCompare(y.username) : so === "links" ? y.links.length - x.links.length : new Date(y.created) - new Date(x.created));
+  $("list").innerHTML = list.length ? list.map((a) => {
+    const av = a.avatar && safeUrl(a.avatar) ? '<img src="' + esc(safeUrl(a.avatar)) + '" alt="" loading="lazy">' : '<span class="ph">' + esc((a.name || a.username || "?").charAt(0).toUpperCase()) + "</span>";
+    return '<div class="acct" data-u="' + esc(a.username) + '"><div class="acct-row">' + av
+      + '<div class="who"><b>' + esc(a.name || a.username || "(no name)") + "</b><small>@" + esc(a.username || "?") + " · " + a.links.length + " links · joined " + (ago(a.created) || "?") + "</small></div>"
+      + '<div class="tags">' + tagsFor(a) + "</div></div>"
+      + (open.has(a.username) ? '<div class="acct-body">' + accountBody(a) + "</div>" : "") + "</div>";
+  }).join("") : '<div class="empty-state">No accounts match.</div>';
+}
+
+async function saveUser(username, patch) {
+  const cur = Object.assign({}, modOf(username), patch);
+  const row = await saveModeration("u:" + username, cur, mod.rows["u:" + username]);
+  mod.rows["u:" + username] = row;
+  mod.users[username] = cur;
+}
+
+async function saveSite(patch) {
+  const cur = Object.assign({}, mod.site, patch);
+  if (Array.isArray(cur.dismissed)) cur.dismissed = cur.dismissed.slice(-500);
+  const row = await saveModeration("site", cur, mod.rows.site);
+  mod.rows.site = row;
+  mod.site = cur;
+}
+
+$("list").addEventListener("click", async (e) => {
+  const card = e.target.closest(".acct");
+  if (!card) return;
+  const u = card.dataset.u;
+  if (e.target.closest(".acct-row")) {
+    open.has(u) ? open.delete(u) : open.add(u);
+    renderAccounts();
+    return;
+  }
+  const b = e.target.closest("[data-act]");
+  if (!b) return;
+  const body = card.querySelector(".acct-body");
+  const val = (f) => { const i = body.querySelector('[data-f="' + f + '"]'); return i ? (i.type === "checkbox" ? i.checked : i.value.trim()) : undefined; };
+  const patch = { verified: val("verified"), hideAvatar: val("hideAvatar"), hideBio: val("hideBio"), hideLinks: val("hideLinks"), hideMedia: val("hideMedia"), note: val("note") };
+  if (val("reason") !== undefined) patch.reason = val("reason");
+  if (b.dataset.act === "ban") {
+    if (!confirm("Ban @" + u + "? Their page will show as removed and they won't be able to edit it.")) return;
+    patch.banned = true;
+  }
+  if (b.dataset.act === "unban") patch.banned = false;
+  b.disabled = true;
+  try {
+    await saveUser(u, patch);
+    toast(b.dataset.act === "ban" ? "@" + u + " is banned." : b.dataset.act === "unban" ? "@" + u + " is unbanned." : "Saved.");
+  } catch (err) {
+    toast("Couldn't save: " + (err && err.message ? err.message : "error"));
+  }
+  renderStats(); renderAccounts();
+});
+
+function renderReports() {
+  const d = dismissed(), all = $("showDone").checked;
+  const list = reports.filter((r) => all || !d.has(r._id));
+  const counts = {};
+  for (const r of reports) if (!d.has(r._id)) counts[r.target] = (counts[r.target] || 0) + 1;
+  $("reports").innerHTML = list.length ? list.map((r) => {
+    const done = d.has(r._id), banned = modOf(r.target).banned;
+    return '<div class="rep' + (done ? " done" : "") + '" data-id="' + esc(r._id) + '" data-u="' + esc(r.target) + '"><div class="rtop"><span><span class="why">' + esc(r.reason || "Report") + "</span> · @" + esc(r.target)
+      + (counts[r.target] > 1 ? " · " + counts[r.target] + " open reports" : "") + (banned ? ' · <b style="color:#b91c1c">banned</b>' : "") + '</span><span style="color:var(--mute)">' + ago(r._createdDate) + "</span></div>"
+      + (r.details ? '<div class="det">' + esc(r.details) + "</div>" : "")
+      + '<div class="row-actions"><a class="btn sm ghost" href="' + esc(pageUrl(r.target)) + '" target="_blank" rel="noopener">View page ↗</a><button type="button" class="btn sm ghost" data-r="acct">Open account</button>'
+      + (banned ? "" : '<button type="button" class="btn sm danger" data-r="ban">Ban @' + esc(r.target) + "</button>")
+      + (done ? "" : '<button type="button" class="btn sm ghost" data-r="dismiss">Dismiss</button>') + "</div></div>";
+  }).join("") : '<div class="empty-state">' + (reports.length ? "No open reports. Nice." : "No reports yet. Visitors can report a page from the link at the bottom of it.") + "</div>";
+}
+
+$("reports").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-r]");
+  if (!b) return;
+  const card = b.closest(".rep"), u = card.dataset.u, id = card.dataset.id;
+  if (b.dataset.r === "acct") { switchTab("accounts"); $("q").value = u; $("filter").value = "all"; open.add(u); renderAccounts(); return; }
+  b.disabled = true;
+  try {
+    if (b.dataset.r === "ban") {
+      if (u === accounts.find((a) => a.owner === ADMIN_ID)?.username) { toast("That's your own account."); return; }
+      if (!confirm("Ban @" + u + "?")) { b.disabled = false; return; }
+      const rep = reports.find((r) => r._id === id);
+      await saveUser(u, { banned: true, reason: modOf(u).reason || (rep && rep.reason) || "" });
+      await saveSite({ dismissed: [...dismissed()].concat(reports.filter((r) => r.target === u).map((r) => r._id)) });
+      toast("@" + u + " is banned and their reports are closed.");
+    } else {
+      await saveSite({ dismissed: [...dismissed(), id] });
+      toast("Report dismissed.");
+    }
+  } catch (err) { toast("Couldn't save: " + (err && err.message ? err.message : "error")); }
+  renderStats(); renderReports(); renderAccounts();
+});
+$("showDone").addEventListener("change", renderReports);
+
+let annStyle = "info";
+function renderSite() {
+  const s = mod.site || {};
+  $("annText").value = s.announcement || "";
+  annStyle = s.announceStyle === "warn" ? "warn" : "info";
+  document.querySelectorAll("[data-ann]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ann === annStyle));
+  $("words").value = (s.blockedWords || []).join("\n");
+  $("closed").checked = !!s.signupsClosed;
+}
+document.querySelectorAll("[data-ann]").forEach((b) => b.addEventListener("click", () => {
+  annStyle = b.dataset.ann;
+  document.querySelectorAll("[data-ann]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+}));
+$("saveSite").addEventListener("click", async () => {
+  const words = $("words").value.split(/[\n,]+/).map((w) => w.trim()).filter(Boolean).slice(0, 300);
+  $("saveSite").disabled = true;
+  try {
+    await saveSite({ announcement: $("annText").value.trim(), announceStyle: annStyle, blockedWords: words, signupsClosed: $("closed").checked });
+    toast("Site settings saved.");
+  } catch (err) { toast("Couldn't save: " + (err && err.message ? err.message : "error")); }
+  $("saveSite").disabled = false;
+});
+
+function switchTab(t) {
+  document.querySelectorAll(".tabs [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
+  for (const k of ["accounts", "reports", "site"]) $("tab-" + k).hidden = k !== t;
+}
+document.querySelectorAll(".tabs [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
+for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
+
+async function boot(member) {
+  if (member.id !== ADMIN_ID) {
+    $("gate").innerHTML = '<div class="deny"><h2>Not allowed</h2><p>This page is only for the site admin.</p><a class="btn" href="/dashboard.html">Go to my dashboard</a></div>';
+    return;
+  }
+  const [a, m, r] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => [])]);
+  accounts = a; mod = m; reports = r;
+  $("gate").hidden = true;
+  $("app").hidden = false;
+  renderStats(); renderAccounts(); renderReports(); renderSite();
+}
+
+let started = false;
+function onState(s) {
+  if (started || s.loading) return;
+  if (!s.member) { location.replace("/login.html?returnTo=/admin.html"); return; }
+  started = true;
+  boot(s.member).catch((e) => { $("gate").innerHTML = '<p>Couldn\'t load: ' + esc(e && e.message ? e.message : "error") + '</p><button class="btn" onclick="location.reload()">Try again</button>'; });
+}
+subscribeMember(onState);
+onState(getMemberState());

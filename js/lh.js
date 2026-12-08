@@ -834,7 +834,7 @@ export function renderPage(el, p, { preview = false } = {}) {
   const items = linkEls.join("");
   const lay = layoutOf(p.theme);
   const head = tagK(avatarHtml(av, p.theme), "avatar")
-    + '<h1 data-k="name">' + esc(name) + "</h1>"
+    + '<h1 data-k="name">' + esc(name) + (p.verified ? '<span class="verified" title="Verified by SpazConnections" aria-label="Verified">✓</span>' : "") + "</h1>"
     + (p.username ? '<div class="handle" data-k="handle">@' + esc(p.username) + "</div>" : "")
     + (p.bio ? '<p class="bio" data-k="bio">' + esc(p.bio) + "</p>" : "")
     + (soundHtml(p.sound, preview) ? tagK(soundHtml(p.sound, preview), "video") : "");

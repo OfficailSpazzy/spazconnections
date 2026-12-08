@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Admin — SpazConnections</title>
+<meta name="robots" content="noindex,nofollow">
+<meta name="theme-color" content="#fafaf9">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=30">
+<style>
+.opts{display:flex;flex-wrap:wrap;gap:8px}
+.opt{height:40px;padding:0 16px;border:1px solid var(--line);background:var(--surface);border-radius:var(--r-sm);cursor:pointer;font-weight:500;color:var(--ink2);transition:border-color .15s,background .15s}
+.opt[aria-pressed="true"]{border-color:var(--hi);background:var(--hi-soft);color:var(--hi)}
+.toggle{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:48px;padding-top:8px!important;padding-bottom:8px!important;background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:0 14px;font-weight:500;font-size:14px;cursor:pointer}
+.toggle input{width:18px;height:18px;accent-color:var(--hi)}
+.wrap{max-width:980px;margin:0 auto;padding:24px max(4vw,16px) 100px}
+.hero{display:flex;align-items:center;gap:12px;margin:8px 0 20px}
+.hero h1{font-size:26px;font-weight:800;letter-spacing:-.02em}
+.hero .pill{font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px;background:var(--hi-soft);color:var(--hi)}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:22px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px}
+.stat b{display:block;font-size:26px;font-weight:800;letter-spacing:-.02em}
+.stat span{font-size:13px;color:var(--mute)}
+.stat.warn b{color:var(--err)}
+.tabs{display:flex;gap:6px;margin-bottom:18px;border-bottom:1px solid var(--line)}
+.tabs button{background:none;border:0;padding:10px 14px;font:600 14px Inter,sans-serif;color:var(--mute);cursor:pointer;border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-color:var(--hi)}
+.tabs .n{display:inline-block;min-width:18px;padding:1px 6px;margin-left:4px;border-radius:999px;background:var(--err);color:#fff;font-size:11px}
+.tools{display:flex;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+.tools .inp{flex:1;min-width:180px}
+.tools select{width:auto}
+.acct{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);margin-bottom:10px;overflow:hidden}
+.acct-row{display:grid;grid-template-columns:44px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;cursor:pointer}
+.acct-row img,.acct-row .ph{width:44px;height:44px;border-radius:50%;object-fit:cover;background:var(--line2);display:grid;place-items:center;font-weight:700;color:var(--mute)}
+.acct-row .who{min-width:0}
+.acct-row .who b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acct-row .who small{color:var(--mute);font-size:13px}
+.tags{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.tag{font-size:11px;font-weight:700;padding:3px 8px;border-radius:999px;background:var(--line2);color:var(--ink2);white-space:nowrap}
+.tag.ban{background:#fee2e2;color:#b91c1c}.tag.ver{background:#dbeafe;color:#1d4ed8}.tag.hid{background:#fef3c7;color:#92400e}.tag.me{background:var(--hi-soft);color:var(--hi)}
+.acct-body{border-top:1px solid var(--line);padding:14px;display:grid;gap:12px;background:var(--bg)}
+.acct-body .grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.acct-body .meta{font-size:13px;color:var(--ink2);line-height:1.6}
+.acct-body .meta a{color:var(--hi)}
+.row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn.danger{background:#dc2626;color:#fff;border-color:#dc2626}
+.btn.danger.ghost{background:transparent;color:#dc2626}
+.rep{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px;margin-bottom:10px;display:grid;gap:8px}
+.rep.done{opacity:.55}
+.rep .rtop{display:flex;justify-content:space-between;gap:10px;flex-wrap:wrap;font-size:14px}
+.rep .why{font-weight:700}
+.rep .det{font-size:14px;color:var(--ink2);white-space:pre-line}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;margin-bottom:14px;display:grid;gap:12px}
+.card h3{font-size:16px}
+.card .hint{margin:0}
+textarea.inp{min-height:84px;resize:vertical;font:inherit}
+.empty-state{padding:30px;text-align:center;color:var(--mute);border:1px dashed var(--line);border-radius:var(--r)}
+.deny{max-width:420px;margin:80px auto;text-align:center;display:grid;gap:10px}
+[hidden]{display:none!important}
+@media (max-width:640px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.acct-body .grid2{grid-template-columns:1fr}.tags{max-width:120px}}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a>
+  <nav><a class="btn sm ghost" href="/dashboard.html">← My dashboard</a></nav>
+</header>
+<div id="gate" class="wrap"><span class="skel"></span></div>
+<main class="wrap" id="app" hidden>
+  <div class="hero"><h1>Admin</h1><span class="pill">🛡️ Only you can see this</span></div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" role="tablist">
+    <button type="button" data-t="accounts" aria-selected="true">Accounts</button>
+    <button type="button" data-t="reports" aria-selected="false">Reports <span class="n" id="repN" hidden></span></button>
+    <button type="button" data-t="site" aria-selected="false">Site settings</button>
+  </div>
+  <section id="tab-accounts">
+    <div class="tools">
+      <input class="inp" id="q" placeholder="Search by @username, name or bio" autocomplete="off">
+      <select class="inp" id="filter"><option value="all">All accounts</option><option value="new">Joined this week</option><option value="banned">Banned</option><option value="verified">Verified</option><option value="limited">Has hidden parts</option><option value="reported">Reported</option></select>
+      <select class="inp" id="sort"><option value="new">Newest first</option><option value="old">Oldest first</option><option value="az">A to Z</option><option value="links">Most links</option></select>
+    </div>
+    <div id="list"></div>
+  </section>
+  <section id="tab-reports" hidden>
+    <div class="tools"><label class="toggle" style="margin:0">Show dismissed reports<input type="checkbox" id="showDone"></label></div>
+    <div id="reports"></div>
+  </section>
+  <section id="tab-site" hidden>
+    <div class="card">
+      <h3>📣 Announcement banner</h3>
+      <p class="hint">Shows at the top of every profile page. Leave empty to hide it.</p>
+      <textarea class="inp" id="annText" maxlength="200" placeholder="e.g. New effects just dropped! Go check the Effects tab."></textarea>
+      <div class="opts" style="display:flex;gap:8px"><button type="button" class="opt" data-ann="info">Info (purple)</button><button type="button" class="opt" data-ann="warn">Warning (red)</button></div>
+    </div>
+    <div class="card">
+      <h3>🚫 Blocked words</h3>
+      <p class="hint">One per line or separated by commas. They get starred out (****) in names, bios and button text, and nobody can pick a username containing them.</p>
+      <textarea class="inp" id="words" placeholder="badword&#10;anotherone"></textarea>
+    </div>
+    <div class="card">
+      <h3>🔒 Sign-ups</h3>
+      <label class="toggle" style="margin:0">Close new sign-ups<input type="checkbox" id="closed"></label>
+      <p class="hint">People who already have an account can still log in.</p>
+    </div>
+    <button type="button" class="btn" id="saveSite">Save site settings</button>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script type="module">import("/js/admin.js?t=" + Date.now());</script>
+</body>
+</html>

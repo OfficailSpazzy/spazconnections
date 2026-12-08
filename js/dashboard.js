@@ -1,8 +1,9 @@
+import { ADMIN_ID, loadModeration } from "/js/mod.js?v=30";
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
-} from "/js/lh.js?v=29";
+} from "/js/lh.js?v=30";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -57,9 +58,28 @@ function onMember(s) {
   });
 }
 
+function adminButton() {
+  if (!member || member.id !== ADMIN_ID || document.getElementById("adminBtn")) return;
+  const a = document.createElement("a");
+  a.id = "adminBtn"; a.className = "btn sm admin-btn"; a.href = "/admin.html"; a.textContent = "🛡️ Admin";
+  document.querySelector("header.top").insertBefore(a, document.getElementById("session"));
+}
+async function checkSuspended(p) {
+  if (!p || !p.username || member.id === ADMIN_ID) return false;
+  const mod = await loadModeration([p.username]).catch(() => null);
+  const m = mod && mod.users[p.username];
+  if (!m || !m.banned) return false;
+  $("app").hidden = true;
+  $("gate").hidden = false;
+  $("gate").innerHTML = '<div class="suspended"><h2>Your account is suspended</h2><p>Your page was taken down by the SpazConnections admin' + (m.reason ? ": " + esc(m.reason) : ".") + "</p><p>If you think this is a mistake, contact the site owner.</p></div>";
+  return true;
+}
+
 async function start() {
+  adminButton();
   const warm = cached && cached.memberId === member.id;
   let p = await profileByOwner(member.id);
+  if (await checkSuspended(p)) return;
   if (warm && p) {
     if (!dirty) show(p);
     writeCache();
