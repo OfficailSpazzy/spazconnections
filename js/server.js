@@ -1,7 +1,7 @@
 // Address of the SpazConnections server (Cloudflare Worker). Empty = not set up yet, and the
 // site keeps talking to Wix directly like before. Once the server is live, put its URL here,
 // e.g. "https://spazconnections-api.<your-subdomain>.workers.dev", and everything switches over.
-export const API_BASE = "";
+export const API_BASE = "https://spazconnections-api.spazconnections.workers.dev";
 
 import { accessToken } from "/js/wix/client.js";
 

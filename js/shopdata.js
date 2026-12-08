@@ -1,8 +1,8 @@
 // Shop products. Like moderation, anyone could write rows to the Products table,
 // but only rows written by the admin account are ever shown.
 import { queryItems, insertItem, updateItem, removeItem } from "/js/wix/items.js";
-import { ADMIN_ID, saveModeration } from "/js/mod.js?v=32";
-import { API_BASE, api } from "/js/server.js?v=1";
+import { ADMIN_ID, saveModeration } from "/js/mod.js?v=33";
+import { API_BASE, api } from "/js/server.js?v=2";
 
 const COL = "Products";
 

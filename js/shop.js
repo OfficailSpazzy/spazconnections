@@ -1,7 +1,7 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess } from "/js/shopdata.js?v=3";
+import { loadProducts, money, accessStatus, applyForAccess } from "/js/shopdata.js?v=4";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
