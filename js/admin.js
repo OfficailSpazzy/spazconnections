@@ -1,11 +1,11 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
-import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl } from "/js/lh.js?v=30";
-import { ADMIN_ID, loadModeration, saveModeration, loadReports } from "/js/mod.js?v=30";
+import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
+import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=30";
 
 const $ = (id) => document.getElementById(id);
 const WEEK = 7 * 864e5;
-let accounts = [], mod = { site: {}, users: {}, rows: {} }, reports = [], open = new Set();
+let accounts = [], mod = { site: {}, users: {}, rows: {} }, reports = [], open = new Set(), viewRaw = new Set();
 
 const parse = (s, d) => { try { return JSON.parse(s || "") ?? d; } catch { return d; } };
 const when = (iso) => { if (!iso) return "unknown"; const d = new Date(iso); return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); };
@@ -27,7 +27,8 @@ async function loadAccounts() {
   } while (page.hasNext && skip < 5000);
   return all.map((it) => ({
     id: it._id, owner: it._owner, username: it.username || "", name: it.displayName || "", bio: it.bio || "",
-    avatar: it.avatar || "", links: parse(it.links, []) || [], created: it._createdDate, updated: it._updatedDate
+    avatar: it.avatar || "", links: parse(it.links, []) || [], created: it._createdDate, updated: it._updatedDate,
+    profile: parseProfile(it)
   }));
 }
 
@@ -62,8 +63,24 @@ function accountBody(a) {
   const links = a.links.length
     ? a.links.map((l) => { const u = safeUrl(l.url); return '<span class="k">' + esc((PLATFORMS[l.type] || PLATFORMS.link).name) + "</span> " + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener nofollow">' + esc(l.url) + "</a>" : esc(l.url || "")) + (l.on === false ? ' <span class="k">(hidden)</span>' : ""); }).join("<br>")
     : '<span class="k">No links</span>';
-  return '<div class="meta"><span class="k">Joined</span> ' + when(a.created) + ' &nbsp;·&nbsp; <span class="k">Edited</span> ' + (ago(a.updated) || "unknown")
+  const p = a.profile || {}, t = p.theme || {};
+  const nm = (map, k) => (map[k] && k !== "none" ? map[k].name : "None");
+  const lay = layoutOf(t).mode;
+  const style = [
+    ["Theme", t.custom ? "Custom colors" : (PRESETS[t.preset] ? PRESETS[t.preset].name : "Default")],
+    ["Font", FONTS[t.font] ? FONTS[t.font].name : "Default"],
+    ["Layout", lay === "grid" ? "Grid lock" : lay === "free" ? "Free" : "Stacked"],
+    ["Falling effect", nm(FX, t.fx)], ["Frame", nm(FRAMES, t.frame)], ["Picture decoration", nm(RINGS, t.ring)],
+    ["Video", p.sound && p.sound.url ? (p.sound.title || p.sound.type || "Yes") : "None"],
+    ["Music", p.music && p.music.url ? (p.music.title || "Yes") : "None"],
+    ["Saved cfgs", String((t.cfgs || []).length)]
+  ].map(([k, v]) => '<span class="k">' + k + "</span> " + esc(v)).join("<br>");
+  const raw = viewRaw.has(a.username);
+  return '<div class="view"><div class="pv-col"><div class="seg small pv-seg"><button type="button" data-pv="mod" aria-selected="' + !raw + '">Public view</button><button type="button" data-pv="raw" aria-selected="' + raw + '">Original</button></div>'
+    + '<div class="phone"><div class="lh" data-preview="' + esc(a.username) + '"></div></div></div>'
+    + '<div class="info-col"><div class="meta"><span class="k">Joined</span> ' + when(a.created) + ' &nbsp;·&nbsp; <span class="k">Edited</span> ' + (ago(a.updated) || "unknown")
     + (a.bio ? '<br><span class="k">Bio</span> ' + esc(a.bio) : "") + "<br>" + links + "</div>"
+    + '<div><p class="sec">Style</p><div class="meta">' + style + "</div></div>"
     + '<div><p class="sec">Visibility</p><div class="group">' + tg("verified", "Verified badge", m.verified) + tg("hideAvatar", "Hide picture", m.hideAvatar)
     + tg("hideBio", "Hide bio", m.hideBio) + tg("hideLinks", "Hide links", m.hideLinks) + tg("hideMedia", "Hide video and music", m.hideMedia) + "</div></div>"
     + '<div class="two"><div class="field"><label>Private note</label><input class="inp" data-f="note" maxlength="300" placeholder="Only visible here" value="' + esc(m.note || "") + '"></div>'
@@ -71,7 +88,26 @@ function accountBody(a) {
     + '<div class="actions"><button type="button" class="btn sm" data-act="save">Save</button>'
     + '<a class="btn sm ghost" href="' + esc(pageUrl(a.username)) + '" target="_blank" rel="noopener">View page</a>'
     + (me ? "" : m.banned ? '<button type="button" class="btn sm ghost" data-act="unban">Unban</button>' : '<button type="button" class="btn sm warn" data-act="ban">Ban</button>')
-    + "</div>";
+    + "</div></div></div>";
+}
+
+// Draw each open account's page into its phone preview.
+function drawPreviews() {
+  for (const el of document.querySelectorAll("[data-preview]")) {
+    const a = accounts.find((x) => x.username === el.dataset.preview);
+    if (!a || !a.profile) continue;
+    const raw = viewRaw.has(a.username);
+    const banned = modOf(a.username).banned;
+    if (!raw && banned) {
+      el.removeAttribute("style"); el.className = "lh";
+      el.style.background = "#111"; el.style.color = "#fff";
+      el.innerHTML = '<h1>Page unavailable</h1><p class="bio">This page was removed for breaking the SpazConnections rules.</p>';
+      continue;
+    }
+    const p = raw ? a.profile : moderate(a.profile, mod);
+    renderPage(el, p, { preview: true });
+    wireScrollFade(el, el);
+  }
 }
 
 function renderAccounts() {
@@ -96,6 +132,7 @@ function renderAccounts() {
       + (open.has(a.username) ? '<div class="acct-body">' + accountBody(a) + "</div>" : "") + "</div>";
   }).join("") : "";
   $("list").innerHTML = list.length ? '<div class="list">' + $("list").innerHTML + "</div>" : '<div class="list"><div class="empty-state">No accounts match.</div></div>';
+  drawPreviews();
 }
 
 async function saveUser(username, patch) {
@@ -119,6 +156,12 @@ $("list").addEventListener("click", async (e) => {
   const u = card.dataset.u;
   if (e.target.closest(".acct-row")) {
     open.has(u) ? open.delete(u) : open.add(u);
+    renderAccounts();
+    return;
+  }
+  const pv = e.target.closest("[data-pv]");
+  if (pv) {
+    pv.dataset.pv === "raw" ? viewRaw.add(u) : viewRaw.delete(u);
     renderAccounts();
     return;
   }
@@ -214,6 +257,7 @@ document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("cl
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
 
 async function boot(member) {
+  const f = document.createElement("link"); f.rel = "stylesheet"; f.href = FONT_LINK; document.head.appendChild(f);
   if (member.id !== ADMIN_ID) {
     $("gate").innerHTML = '<div class="deny"><h2>Not available</h2><p>This page is only for the site admin.</p><a class="btn sm ghost" href="/dashboard.html">Back to dashboard</a></div>';
     return;
