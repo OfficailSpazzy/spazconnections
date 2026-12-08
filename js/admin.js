@@ -1,9 +1,10 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess } from "/js/shopdata.js?v=2";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess } from "/js/shopdata.js?v=3";
 import { uploadImage } from "/js/upload.js?v=13";
-import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=31";
+import { API_BASE, api } from "/js/server.js?v=1";
+import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=32";
 
 const $ = (id) => document.getElementById(id);
 const WEEK = 7 * 864e5;
@@ -27,6 +28,9 @@ async function loadAccounts() {
     all.push(...page.items);
     skip += 100;
   } while (page.hasNext && skip < 5000);
+  return toAccounts(all);
+}
+function toAccounts(all) {
   return all.map((it) => ({
     id: it._id, owner: it._owner, username: it.username || "", name: it.displayName || "", bio: it.bio || "",
     avatar: it.avatar || "", links: parse(it.links, []) || [], created: it._createdDate, updated: it._updatedDate,
@@ -90,6 +94,7 @@ function accountBody(a) {
     + '<div class="actions"><button type="button" class="btn sm" data-act="save">Save</button>'
     + '<a class="btn sm ghost" href="' + esc(pageUrl(a.username)) + '" target="_blank" rel="noopener">View page</a>'
     + (me ? "" : m.banned ? '<button type="button" class="btn sm ghost" data-act="unban">Unban</button>' : '<button type="button" class="btn sm warn" data-act="ban">Ban</button>')
+    + (me || !API_BASE ? "" : '<button type="button" class="btn sm warn" data-act="delete">Delete account</button>')
     + "</div></div></div>";
 }
 
@@ -169,6 +174,18 @@ $("list").addEventListener("click", async (e) => {
   }
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (b.dataset.act === "delete") {
+    const acct = accounts.find((x) => x.username === u);
+    if (!acct || !confirm("Permanently delete @" + u + "? Their page and login are removed for good. This can't be undone.")) return;
+    b.disabled = true;
+    try {
+      await api("/admin/member/" + encodeURIComponent(acct.owner), { method: "DELETE", auth: true });
+      accounts = accounts.filter((x) => x !== acct); open.delete(u);
+      toast("@" + u + " was deleted.");
+    } catch (err) { toast("Couldn't delete: " + (err && err.message ? err.message : "error")); b.disabled = false; }
+    renderStats(); renderAccounts();
+    return;
+  }
   const body = card.querySelector(".acct-body");
   const val = (f) => { const i = body.querySelector('[data-f="' + f + '"]'); return i ? (i.type === "checkbox" ? i.checked : i.value.trim()) : undefined; };
   const patch = { verified: val("verified"), hideAvatar: val("hideAvatar"), hideBio: val("hideBio"), hideLinks: val("hideLinks"), hideMedia: val("hideMedia"), note: val("note") };
@@ -377,6 +394,13 @@ async function boot(member) {
   const f = document.createElement("link"); f.rel = "stylesheet"; f.href = FONT_LINK; document.head.appendChild(f);
   if (member.id !== ADMIN_ID) {
     $("gate").innerHTML = '<div class="deny"><h2>Not available</h2><p>This page is only for the site admin.</p><a class="btn sm ghost" href="/dashboard.html">Back to dashboard</a></div>';
+    return;
+  }
+  if (API_BASE) {
+    const d = await api("/admin/bootstrap", { auth: true });
+    accounts = toAccounts(d.profiles); mod = d.mod; reports = d.reports; products = d.products; apps = d.apps;
+    $("gate").hidden = true; $("app").hidden = false;
+    renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess();
     return;
   }
   const [a, m, r, pr, ap] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => []), loadProducts({ includeHidden: true }).catch(() => []), loadApplications().catch(() => [])]);

@@ -2,6 +2,7 @@
 // account count: Wix stamps every row with its writer's member id (_owner), which can't be faked.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
 import { esc } from "/js/lh.js?v=30";
+import { API_BASE, api } from "/js/server.js?v=1";
 
 export const ADMIN_ID = "8b5d22e0-25d2-4b2a-855d-f5cb5f09e236";
 const MOD = "Moderation", REPORTS = "Reports";
@@ -11,6 +12,10 @@ const parse = (s) => { try { const o = JSON.parse(s || "{}"); return o && typeof
 
 // Moderation rows for the given usernames plus the site-wide row. Returns { site, users: { name: data }, rows }.
 export async function loadModeration(usernames) {
+  if (API_BASE && usernames) {
+    const d = usernames.length ? await api("/public/moderation?u=" + encodeURIComponent(usernames[0])) : { site: (await api("/public/site")).site, users: {} };
+    return { site: d.site || {}, users: d.users || {}, access: {}, rows: {} };
+  }
   const filters = [{ field: "_owner", op: "eq", value: ADMIN_ID }];
   if (usernames) filters.push({ field: "target", op: "in", value: ["site"].concat(usernames.map((u) => "u:" + u)) });
   const out = { site: {}, users: {}, access: {}, rows: {} };
@@ -30,6 +35,7 @@ export async function loadModeration(usernames) {
 
 // Admin only: create or replace the row for "site" or "u:<username>".
 export async function saveModeration(target, data, existingRow) {
+  if (API_BASE) return (await api("/admin/moderation", { method: "POST", body: { target, data }, auth: true })).row;
   const body = { kind: target === "site" ? "site" : target.startsWith("a:") ? "access" : "user", target, data: JSON.stringify(data) };
   if (existingRow && existingRow._id) return updateItem(MOD, Object.assign({}, existingRow, body));
   return insertItem(MOD, body);
@@ -41,6 +47,7 @@ export async function loadReports() {
 }
 
 export async function sendReport(target, reason, details) {
+  if (API_BASE) return api("/report", { method: "POST", body: { target, reason, details } });
   return insertItem(REPORTS, { target: String(target).slice(0, 40), reason: String(reason).slice(0, 60), details: String(details || "").slice(0, 400) });
 }
 

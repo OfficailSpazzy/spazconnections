@@ -1,0 +1,12 @@
+# SpazConnections server (Cloudflare Worker). Setup steps: see server/SETUP.md
+name = "spazconnections-api"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+WIX_SITE_ID = "f5a58fd4-e162-4a08-96c8-5cd96c62b44f"
+ADMIN_ID = "8b5d22e0-25d2-4b2a-855d-f5cb5f09e236"
+ALLOWED_ORIGINS = "https://spazconnections.com,https://www.spazconnections.com,https://officailspazzy.github.io"
+
+# The Wix API key is a SECRET. Never put it in this file.
+# Add it in Cloudflare: Worker -> Settings -> Variables and Secrets -> Add -> Secret, name WIX_API_KEY.
