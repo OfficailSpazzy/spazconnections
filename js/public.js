@@ -1,4 +1,4 @@
-import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=30";
+import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=31";
 import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=30";
 
 const el = document.getElementById("page");

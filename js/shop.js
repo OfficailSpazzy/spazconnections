@@ -1,6 +1,7 @@
 import { mountSession } from "/js/session.js";
-import { esc, safeUrl } from "/js/lh.js?v=30";
-import { loadProducts, money } from "/js/shopdata.js?v=1";
+import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
+import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
+import { loadProducts, money, accessStatus, applyForAccess } from "/js/shopdata.js?v=2";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
@@ -54,6 +55,49 @@ chips.addEventListener("click", (e) => {
   if (b) { cat = b.dataset.c; render(); }
 });
 
-loadProducts().then((p) => { items = p; render(); }).catch(() => {
-  grid.innerHTML = '<div class="empty"><h2>Couldn\'t load the shop</h2><p>Check your connection and refresh.</p></div>';
-});
+// ---- Invite-only gate
+const gate = (title, text, extra) => '<div class="empty gate"><span class="lock" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><h2>' + title + "</h2><p>" + text + "</p>" + (extra || "") + "</div>";
+const back = encodeURIComponent("/shop/");
+
+function showGate(state, username) {
+  chips.hidden = true;
+  if (state === "out") {
+    grid.innerHTML = gate("Invite only", "The shop is only open to approved members. Log in or make a free account to apply.",
+      '<div class="gate-btns"><a class="btn" href="/login.html?mode=up&returnTo=' + back + '">Create account</a><a class="btn ghost" href="/login.html?returnTo=' + back + '">Log in</a></div>');
+  } else if (state === "pending") {
+    grid.innerHTML = gate("Application sent", "Thanks" + (username ? ", @" + esc(username) : "") + ". You'll get in as soon as it's approved. Check back here.");
+  } else if (state === "denied") {
+    grid.innerHTML = gate("Not approved", "Your application for shop access wasn't approved.");
+  } else {
+    grid.innerHTML = gate("Apply for access", "The shop is invite-only right now. Tell us a bit about yourself.",
+      '<form class="apply" id="apply"><div class="field"><label for="aMsg">Why do you want access?</label><textarea class="inp" id="aMsg" maxlength="600" required></textarea></div>'
+      + '<div class="field"><label for="aSrc">How did you find SpazConnections? <span class="opt">(optional)</span></label><input class="inp" id="aSrc" maxlength="120"></div>'
+      + '<p class="msg" id="aErr" aria-live="polite"></p><button class="btn" type="submit">Send application</button></form>');
+    const f = document.getElementById("apply");
+    f.addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const msg = document.getElementById("aMsg").value.trim();
+      if (msg.length < 5) { document.getElementById("aErr").textContent = "Write a little more first."; return; }
+      f.querySelector("button").disabled = true;
+      try { await applyForAccess(username, msg, document.getElementById("aSrc").value.trim()); showGate("pending", username); }
+      catch { document.getElementById("aErr").textContent = "Couldn't send. Try again."; f.querySelector("button").disabled = false; }
+    });
+  }
+}
+
+let started = false;
+async function boot(s) {
+  if (started || s.loading) return;
+  started = true;
+  if (!s.member) { showGate("out"); return; }
+  try {
+    const [status, prof] = await Promise.all([accessStatus(s.member.id), profileByOwner(s.member.id).catch(() => null)]);
+    if (status !== "approved") { showGate(status, (prof && prof.username) || s.member.nickname || ""); return; }
+    items = await loadProducts();
+    render();
+  } catch {
+    grid.innerHTML = '<div class="empty"><h2>Couldn\'t load the shop</h2><p>Check your connection and refresh.</p></div>';
+  }
+}
+subscribeMember(boot);
+boot(getMemberState());

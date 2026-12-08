@@ -1,9 +1,9 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money } from "/js/shopdata.js?v=1";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess } from "/js/shopdata.js?v=2";
 import { uploadImage } from "/js/upload.js?v=13";
-import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=30";
+import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=31";
 
 const $ = (id) => document.getElementById(id);
 const WEEK = 7 * 864e5;
@@ -325,6 +325,47 @@ $("prodEdit").addEventListener("click", async (e) => {
   } catch (err) { toast("Couldn't save: " + (err && err.message ? err.message : "error")); b.disabled = false; }
 });
 
+// ---- Shop access (whitelist)
+let apps = [];
+const accessOf = (id) => (mod.access && mod.access[id]) || {};
+function renderAccess() {
+  const latest = new Map();
+  for (const a of apps) if (a._owner && !latest.has(a._owner)) latest.set(a._owner, a); // newest first already
+  const pending = [...latest.values()].filter((a) => !accessOf(a._owner).status || accessOf(a._owner).status === "none");
+  const nameOf = (id, fallback) => (accounts.find((x) => x.owner === id) || {}).username || fallback || "unknown";
+  $("appN").textContent = pending.length ? " " + pending.length : "";
+  $("apps").innerHTML = '<div class="list">' + (pending.length ? pending.map((a) => {
+    const u = nameOf(a._owner, a.username);
+    return '<div class="app" data-m="' + esc(a._owner) + '" data-u="' + esc(u) + '"><div class="rtop"><b>@' + esc(u) + "</b><span>" + ago(a._createdDate) + "</span></div>"
+      + '<div class="det">' + esc(a.message || "") + "</div>" + (a.source ? '<div class="sub">Found us via: ' + esc(a.source) + "</div>" : "")
+      + '<div class="actions"><button type="button" class="btn sm" data-ap="approved">Approve</button><button type="button" class="btn sm ghost" data-ap="denied">Deny</button><button type="button" class="btn sm ghost" data-ap="acct">View account</button></div></div>';
+  }).join("") : '<div class="empty-state">No requests waiting.</div>') + "</div>";
+  const ok = Object.entries(mod.access || {}).filter(([, v]) => v.status === "approved");
+  const denied = Object.entries(mod.access || {}).filter(([, v]) => v.status === "denied");
+  $("okN").textContent = ok.length ? "· " + ok.length : "";
+  $("approved").innerHTML = '<div class="list">' + (ok.length || denied.length ? ok.concat(denied).map(([id, v]) => '<div class="okrow" data-m="' + esc(id) + '" data-u="' + esc(nameOf(id, v.username)) + '"><span>@' + esc(nameOf(id, v.username)) + " <small>" + (v.status === "denied" ? "denied" : "approved") + " " + ago(v.at) + "</small></span>"
+    + (v.status === "denied" ? '<button type="button" class="btn sm ghost" data-ap="approved">Approve</button>' : '<button type="button" class="btn sm ghost" data-ap="revoke">Remove access</button>') + "</div>").join("")
+    : '<div class="empty-state">Nobody yet. You always have access.</div>') + "</div>";
+}
+async function accessClick(e) {
+  const b = e.target.closest("[data-ap]");
+  if (!b) return;
+  const row = b.closest("[data-m]"), id = row.dataset.m, u = row.dataset.u;
+  if (b.dataset.ap === "acct") { switchTab("accounts"); $("q").value = u; $("filter").value = "all"; open.add(u); renderAccounts(); return; }
+  if (b.dataset.ap === "revoke" && !confirm("Remove @" + u + "'s shop access?")) return;
+  b.disabled = true;
+  try {
+    const st = b.dataset.ap === "revoke" ? "denied" : b.dataset.ap;
+    const saved = await setAccess(id, u, st, mod.rows["a:" + id]);
+    mod.rows["a:" + id] = saved;
+    mod.access[id] = { status: st, username: u, at: new Date().toISOString() };
+    toast(st === "approved" ? "@" + u + " can now use the shop." : b.dataset.ap === "denied" ? "@" + u + " was denied." : "@" + u + " lost shop access.");
+  } catch (err) { toast("Couldn't save: " + (err && err.message ? err.message : "error")); }
+  renderAccess();
+}
+$("apps").addEventListener("click", accessClick);
+$("approved").addEventListener("click", accessClick);
+
 function switchTab(t) {
   document.querySelectorAll(".seg [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
   for (const k of ["accounts", "reports", "shop", "site"]) $("tab-" + k).hidden = k !== t;
@@ -338,11 +379,11 @@ async function boot(member) {
     $("gate").innerHTML = '<div class="deny"><h2>Not available</h2><p>This page is only for the site admin.</p><a class="btn sm ghost" href="/dashboard.html">Back to dashboard</a></div>';
     return;
   }
-  const [a, m, r, pr] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => []), loadProducts({ includeHidden: true }).catch(() => [])]);
-  accounts = a; mod = m; reports = r; products = pr;
+  const [a, m, r, pr, ap] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => []), loadProducts({ includeHidden: true }).catch(() => []), loadApplications().catch(() => [])]);
+  accounts = a; mod = m; reports = r; products = pr; apps = ap;
   $("gate").hidden = true;
   $("app").hidden = false;
-  renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts();
+  renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess();
 }
 
 let started = false;

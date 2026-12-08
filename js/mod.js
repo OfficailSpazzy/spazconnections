@@ -13,7 +13,7 @@ const parse = (s) => { try { const o = JSON.parse(s || "{}"); return o && typeof
 export async function loadModeration(usernames) {
   const filters = [{ field: "_owner", op: "eq", value: ADMIN_ID }];
   if (usernames) filters.push({ field: "target", op: "in", value: ["site"].concat(usernames.map((u) => "u:" + u)) });
-  const out = { site: {}, users: {}, rows: {} };
+  const out = { site: {}, users: {}, access: {}, rows: {} };
   let skip = 0, page;
   do {
     page = await queryItems(MOD, { filters, limit: 100, skip });
@@ -21,6 +21,7 @@ export async function loadModeration(usernames) {
       out.rows[it.target] = it;
       if (it.target === "site") out.site = parse(it.data);
       else if (String(it.target).startsWith("u:")) out.users[it.target.slice(2)] = parse(it.data);
+      else if (String(it.target).startsWith("a:")) out.access[it.target.slice(2)] = parse(it.data);
     }
     skip += 100;
   } while (page.hasNext && !usernames && skip < 2000);
@@ -29,7 +30,7 @@ export async function loadModeration(usernames) {
 
 // Admin only: create or replace the row for "site" or "u:<username>".
 export async function saveModeration(target, data, existingRow) {
-  const body = { kind: target === "site" ? "site" : "user", target, data: JSON.stringify(data) };
+  const body = { kind: target === "site" ? "site" : target.startsWith("a:") ? "access" : "user", target, data: JSON.stringify(data) };
   if (existingRow && existingRow._id) return updateItem(MOD, Object.assign({}, existingRow, body));
   return insertItem(MOD, body);
 }

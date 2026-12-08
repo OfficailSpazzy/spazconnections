@@ -48,6 +48,16 @@
 .sheet .btn{margin-top:8px;width:100%}
 .sheet .note{font-size:13px;color:var(--mute);text-align:center}
 .x{position:absolute;right:12px;top:12px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(255,255,255,.92);font-size:18px;cursor:pointer;z-index:1}
+.gate{max-width:460px;gap:10px;justify-items:center}
+.gate .lock{width:44px;height:44px;border-radius:50%;background:var(--line2);display:grid;place-items:center;color:var(--ink2)}
+.gate .lock svg{width:20px;height:20px}
+.gate-btns{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap;justify-content:center}
+.apply{width:100%;display:grid;gap:12px;text-align:left;margin-top:8px}
+.apply .field{display:grid;gap:6px}
+.apply label{font-size:13px;font-weight:600;color:var(--ink2)}
+.apply .opt{font-weight:400;color:var(--mute)}
+.apply textarea{height:auto;min-height:96px;padding:11px 14px;font:inherit;resize:vertical}
+.apply .msg{font-size:13px;color:var(--err);min-height:1em}
 [hidden]{display:none!important}
 @media (max-width:640px){.grid,.skel-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.prod .body{padding:10px 12px 12px}.prod .nm{font-size:14px}.sheet{grid-template-columns:1fr}.head h1{font-size:26px}}
 </style>
@@ -58,7 +68,7 @@
   <nav id="session"></nav>
 </header>
 <main class="wrap">
-  <div class="head"><div><h1>Shop</h1><p>Stuff from SpazConnections.</p></div></div>
+  <div class="head"><div><h1>Shop</h1><p>Members only.</p></div></div>
   <div class="chips" id="chips" hidden></div>
   <div id="grid"><div class="skel-grid"><i></i><i></i><i></i><i></i></div></div>
 </main>

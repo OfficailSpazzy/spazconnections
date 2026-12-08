@@ -91,6 +91,16 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
 .ed-img{display:flex;gap:12px;align-items:center}
 .ed-img .th{width:72px;height:72px;border-radius:12px;background:var(--line2);object-fit:cover;flex:none}
 .three{display:grid;grid-template-columns:2fr 1fr 1fr;gap:10px}
+.cnt{font-weight:500;text-transform:none;letter-spacing:0;margin-left:4px}
+.app{padding:14px 16px;display:grid;gap:8px}
+.app+.app{border-top:1px solid var(--line)}
+.app .rtop{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.app .rtop b{font-weight:600}.app .rtop span{color:var(--mute);white-space:nowrap}
+.app .det{font-size:14px;color:var(--ink2);white-space:pre-line}
+.app .sub{font-size:13px;color:var(--mute)}
+.okrow{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 16px;font-size:14px}
+.okrow+.okrow{border-top:1px solid var(--line)}
+.okrow small{color:var(--mute)}
 [hidden]{display:none!important}
 @media (max-width:640px){
   .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -117,7 +127,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   <div class="seg" role="tablist">
     <button type="button" role="tab" data-t="accounts" aria-selected="true">Accounts</button>
     <button type="button" role="tab" data-t="reports" aria-selected="false">Reports<span class="n" id="repN"></span></button>
-    <button type="button" role="tab" data-t="shop" aria-selected="false">Shop</button>
+    <button type="button" role="tab" data-t="shop" aria-selected="false">Shop<span class="n" id="appN"></span></button>
     <button type="button" role="tab" data-t="site" aria-selected="false">Site</button>
   </div>
   <section id="tab-accounts">
@@ -133,7 +143,10 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
     <div id="reports"></div>
   </section>
   <section id="tab-shop" hidden>
-    <div class="shop-head"><p class="hint">Products show on <a href="/shop/" target="_blank" rel="noopener">spazconnections.com/shop</a>. Without a buy link they show as "Coming soon".</p><button type="button" class="btn sm" id="addProd">Add product</button></div>
+    <div class="block"><p class="sec">Access requests</p><div id="apps"></div></div>
+    <div class="block"><p class="sec">Approved members <span class="cnt" id="okN"></span></p><div id="approved"></div></div>
+    <p class="sec">Products</p>
+    <div class="shop-head"><p class="hint">Only approved members can see these on <a href="/shop/" target="_blank" rel="noopener">spazconnections.com/shop</a>. Without a buy link they show as "Coming soon".</p><button type="button" class="btn sm" id="addProd">Add product</button></div>
     <div id="prodEdit"></div>
     <div id="prods"></div>
   </section>

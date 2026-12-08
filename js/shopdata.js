@@ -1,7 +1,7 @@
 // Shop products. Like moderation, anyone could write rows to the Products table,
 // but only rows written by the admin account are ever shown.
 import { queryItems, insertItem, updateItem, removeItem } from "/js/wix/items.js";
-import { ADMIN_ID } from "/js/mod.js?v=30";
+import { ADMIN_ID, saveModeration } from "/js/mod.js?v=31";
 
 const COL = "Products";
 
@@ -30,4 +30,29 @@ export async function deleteProduct(id) { return removeItem(COL, id); }
 export function money(n) {
   const v = Number(n) || 0;
   return v === 0 ? "Free" : "$" + (v % 1 ? v.toFixed(2) : String(v));
+}
+
+// ---- Whitelist. The admin's decision for a member lives in a Moderation row "a:<memberId>".
+export async function accessStatus(memberId) {
+  if (!memberId) return "none";
+  if (memberId === ADMIN_ID) return "approved";
+  const page = await queryItems("Moderation", { filters: [{ field: "_owner", op: "eq", value: ADMIN_ID }, { field: "target", op: "eq", value: "a:" + memberId }], limit: 1 });
+  const row = page.items[0];
+  if (row) { try { const d = JSON.parse(row.data || "{}"); if (d.status === "approved" || d.status === "denied") return d.status; } catch {} }
+  const mine = await queryItems("Applications", { filters: [{ field: "_owner", op: "eq", value: memberId }], limit: 1 });
+  return mine.items.length ? "pending" : "none";
+}
+
+export async function applyForAccess(username, message, source) {
+  return insertItem("Applications", { username: String(username || "").slice(0, 40), message: String(message || "").slice(0, 600), source: String(source || "").slice(0, 120) });
+}
+
+export async function loadApplications() {
+  const page = await queryItems("Applications", { sort: [{ field: "_createdDate", direction: "desc" }], limit: 100 });
+  return page.items;
+}
+
+// Admin only: approve, deny or revoke ("none") a member.
+export async function setAccess(memberId, username, status, existingRow) {
+  return saveModeration("a:" + memberId, { status, username, at: new Date().toISOString() }, existingRow);
 }
