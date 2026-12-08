@@ -40,38 +40,37 @@ function renderStats() {
   const fresh = accounts.filter((a) => now - new Date(a.created) < WEEK).length;
   const banned = accounts.filter((a) => modOf(a.username).banned).length;
   const rep = openReports().length;
-  $("stats").innerHTML = [[accounts.length, "Accounts"], [fresh, "Joined this week"], [banned, "Banned"], [rep, "Open reports", rep ? "warn" : ""]]
-    .map(([n, l, c]) => '<div class="stat ' + (c || "") + '"><b>' + n + "</b><span>" + l + "</span></div>").join("");
-  $("repN").hidden = !rep;
-  $("repN").textContent = rep;
+  $("stats").innerHTML = [[accounts.length, "Accounts"], [fresh, "Joined this week"], [banned, "Banned"], [rep, "Open reports", rep > 0]]
+    .map(([n, l, dot]) => '<div class="stat"><b>' + n + "</b><span>" + l + (dot ? '<i class="dot"></i>' : "") + "</span></div>").join("");
+  $("repN").textContent = rep ? " " + rep : "";
 }
 
 function tagsFor(a) {
   const m = modOf(a.username), t = [];
-  if (a.owner === ADMIN_ID) t.push('<span class="tag me">Admin</span>');
-  if (m.banned) t.push('<span class="tag ban">Banned</span>');
-  if (m.verified) t.push('<span class="tag ver">✓ Verified</span>');
-  if (m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia) t.push('<span class="tag hid">Limited</span>');
+  if (a.owner === ADMIN_ID) t.push("<span>Admin</span>");
+  if (m.banned) t.push('<span class="ban">Banned</span>');
+  if (m.verified) t.push('<span class="ver">Verified</span>');
+  if (m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia) t.push("<span>Partly hidden</span>");
   const r = openReports().filter((x) => x.target === a.username).length;
-  if (r) t.push('<span class="tag ban">⚑ ' + r + "</span>");
+  if (r) t.push('<span class="ban">' + r + (r > 1 ? " reports" : " report") + "</span>");
   return t.join("");
 }
 
 function accountBody(a) {
   const m = modOf(a.username), me = a.owner === ADMIN_ID;
-  const tg = (id, label, on) => '<label class="toggle">' + label + '<input type="checkbox" data-f="' + id + '"' + (on ? " checked" : "") + "></label>";
+  const tg = (id, label, on) => "<label>" + label + '<input type="checkbox" data-f="' + id + '"' + (on ? " checked" : "") + "></label>";
   const links = a.links.length
-    ? a.links.map((l) => { const u = safeUrl(l.url); return "• " + esc((PLATFORMS[l.type] || PLATFORMS.link).name) + ": " + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener nofollow">' + esc(l.url) + "</a>" : esc(l.url || "")) + (l.on === false ? " (hidden by them)" : ""); }).join("<br>")
-    : "No links";
-  return '<div class="meta">Joined ' + when(a.created) + " · Last edited " + (ago(a.updated) || "unknown")
-    + (a.bio ? "<br>Bio: " + esc(a.bio) : "") + "<br>" + links + "</div>"
-    + '<div class="grid2">' + tg("verified", "✓ Verified badge", m.verified) + tg("hideAvatar", "Hide their picture", m.hideAvatar)
-    + tg("hideBio", "Hide their bio", m.hideBio) + tg("hideLinks", "Hide their links", m.hideLinks) + tg("hideMedia", "Hide their video & music", m.hideMedia) + "</div>"
-    + '<div class="field"><label>Admin note (only you see this)</label><input class="inp" data-f="note" maxlength="300" value="' + esc(m.note || "") + '"></div>'
-    + (me ? "" : '<div class="field"><label>Ban reason (shown to them)</label><input class="inp" data-f="reason" maxlength="200" placeholder="e.g. Spam links" value="' + esc(m.reason || "") + '"></div>')
-    + '<div class="row-actions"><button type="button" class="btn sm" data-act="save">Save changes</button>'
-    + '<a class="btn sm ghost" href="' + esc(pageUrl(a.username)) + '" target="_blank" rel="noopener">View page ↗</a>'
-    + (me ? "" : m.banned ? '<button type="button" class="btn sm ghost" data-act="unban">Unban</button>' : '<button type="button" class="btn sm danger" data-act="ban">Ban account</button>')
+    ? a.links.map((l) => { const u = safeUrl(l.url); return '<span class="k">' + esc((PLATFORMS[l.type] || PLATFORMS.link).name) + "</span> " + (u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener nofollow">' + esc(l.url) + "</a>" : esc(l.url || "")) + (l.on === false ? ' <span class="k">(hidden)</span>' : ""); }).join("<br>")
+    : '<span class="k">No links</span>';
+  return '<div class="meta"><span class="k">Joined</span> ' + when(a.created) + ' &nbsp;·&nbsp; <span class="k">Edited</span> ' + (ago(a.updated) || "unknown")
+    + (a.bio ? '<br><span class="k">Bio</span> ' + esc(a.bio) : "") + "<br>" + links + "</div>"
+    + '<div><p class="sec">Visibility</p><div class="group">' + tg("verified", "Verified badge", m.verified) + tg("hideAvatar", "Hide picture", m.hideAvatar)
+    + tg("hideBio", "Hide bio", m.hideBio) + tg("hideLinks", "Hide links", m.hideLinks) + tg("hideMedia", "Hide video and music", m.hideMedia) + "</div></div>"
+    + '<div class="two"><div class="field"><label>Private note</label><input class="inp" data-f="note" maxlength="300" placeholder="Only visible here" value="' + esc(m.note || "") + '"></div>'
+    + (me ? "" : '<div class="field"><label>Ban reason</label><input class="inp" data-f="reason" maxlength="200" placeholder="Shown to them if banned" value="' + esc(m.reason || "") + '"></div>') + "</div>"
+    + '<div class="actions"><button type="button" class="btn sm" data-act="save">Save</button>'
+    + '<a class="btn sm ghost" href="' + esc(pageUrl(a.username)) + '" target="_blank" rel="noopener">View page</a>'
+    + (me ? "" : m.banned ? '<button type="button" class="btn sm ghost" data-act="unban">Unban</button>' : '<button type="button" class="btn sm warn" data-act="ban">Ban</button>')
     + "</div>";
 }
 
@@ -91,11 +90,12 @@ function renderAccounts() {
   list.sort((x, y) => so === "old" ? new Date(x.created) - new Date(y.created) : so === "az" ? x.username.localeCompare(y.username) : so === "links" ? y.links.length - x.links.length : new Date(y.created) - new Date(x.created));
   $("list").innerHTML = list.length ? list.map((a) => {
     const av = a.avatar && safeUrl(a.avatar) ? '<img src="' + esc(safeUrl(a.avatar)) + '" alt="" loading="lazy">' : '<span class="ph">' + esc((a.name || a.username || "?").charAt(0).toUpperCase()) + "</span>";
-    return '<div class="acct" data-u="' + esc(a.username) + '"><div class="acct-row">' + av
-      + '<div class="who"><b>' + esc(a.name || a.username || "(no name)") + "</b><small>@" + esc(a.username || "?") + " · " + a.links.length + " links · joined " + (ago(a.created) || "?") + "</small></div>"
-      + '<div class="tags">' + tagsFor(a) + "</div></div>"
+    return '<div class="acct' + (open.has(a.username) ? " open" : "") + '" data-u="' + esc(a.username) + '"><div class="acct-row">' + av
+      + '<div class="who"><b>' + esc(a.name || a.username || "(no name)") + "</b><small>@" + esc(a.username || "?") + " · " + a.links.length + (a.links.length === 1 ? " link" : " links") + " · joined " + (ago(a.created) || "?") + "</small></div>"
+      + '<div class="flags">' + tagsFor(a) + '</div><svg class="chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg></div>'
       + (open.has(a.username) ? '<div class="acct-body">' + accountBody(a) + "</div>" : "") + "</div>";
-  }).join("") : '<div class="empty-state">No accounts match.</div>';
+  }).join("") : "";
+  $("list").innerHTML = list.length ? '<div class="list">' + $("list").innerHTML + "</div>" : '<div class="list"><div class="empty-state">No accounts match.</div></div>';
 }
 
 async function saveUser(username, patch) {
@@ -150,13 +150,14 @@ function renderReports() {
   for (const r of reports) if (!d.has(r._id)) counts[r.target] = (counts[r.target] || 0) + 1;
   $("reports").innerHTML = list.length ? list.map((r) => {
     const done = d.has(r._id), banned = modOf(r.target).banned;
-    return '<div class="rep' + (done ? " done" : "") + '" data-id="' + esc(r._id) + '" data-u="' + esc(r.target) + '"><div class="rtop"><span><span class="why">' + esc(r.reason || "Report") + "</span> · @" + esc(r.target)
-      + (counts[r.target] > 1 ? " · " + counts[r.target] + " open reports" : "") + (banned ? ' · <b style="color:#b91c1c">banned</b>' : "") + '</span><span style="color:var(--mute)">' + ago(r._createdDate) + "</span></div>"
+    return '<div class="rep' + (done ? " done" : "") + '" data-id="' + esc(r._id) + '" data-u="' + esc(r.target) + '"><div class="rtop"><b>' + esc(r.reason || "Report") + "</b><span>" + ago(r._createdDate) + "</span></div>"
+      + '<div class="sub">@' + esc(r.target) + (counts[r.target] > 1 ? " · " + counts[r.target] + " open reports" : "") + (banned ? " · banned" : "") + (done ? " · dismissed" : "") + "</div>"
       + (r.details ? '<div class="det">' + esc(r.details) + "</div>" : "")
-      + '<div class="row-actions"><a class="btn sm ghost" href="' + esc(pageUrl(r.target)) + '" target="_blank" rel="noopener">View page ↗</a><button type="button" class="btn sm ghost" data-r="acct">Open account</button>'
-      + (banned ? "" : '<button type="button" class="btn sm danger" data-r="ban">Ban @' + esc(r.target) + "</button>")
-      + (done ? "" : '<button type="button" class="btn sm ghost" data-r="dismiss">Dismiss</button>') + "</div></div>";
-  }).join("") : '<div class="empty-state">' + (reports.length ? "No open reports. Nice." : "No reports yet. Visitors can report a page from the link at the bottom of it.") + "</div>";
+      + '<div class="actions"><a class="btn sm ghost" href="' + esc(pageUrl(r.target)) + '" target="_blank" rel="noopener">View page</a><button type="button" class="btn sm ghost" data-r="acct">Open account</button>'
+      + (done ? "" : '<button type="button" class="btn sm ghost" data-r="dismiss">Dismiss</button>')
+      + (banned ? "" : '<button type="button" class="btn sm warn" data-r="ban">Ban</button>') + "</div></div>";
+  }).join("") : "";
+  $("reports").innerHTML = '<div class="list">' + ($("reports").innerHTML || '<div class="empty-state">' + (reports.length ? "No open reports." : "No reports yet. Visitors can report a page from the link at the bottom of it.") + "</div>") + "</div>";
 }
 
 $("reports").addEventListener("click", async (e) => {
@@ -187,13 +188,13 @@ function renderSite() {
   const s = mod.site || {};
   $("annText").value = s.announcement || "";
   annStyle = s.announceStyle === "warn" ? "warn" : "info";
-  document.querySelectorAll("[data-ann]").forEach((b) => b.setAttribute("aria-pressed", b.dataset.ann === annStyle));
+  document.querySelectorAll("[data-ann]").forEach((b) => b.setAttribute("aria-selected", b.dataset.ann === annStyle));
   $("words").value = (s.blockedWords || []).join("\n");
   $("closed").checked = !!s.signupsClosed;
 }
 document.querySelectorAll("[data-ann]").forEach((b) => b.addEventListener("click", () => {
   annStyle = b.dataset.ann;
-  document.querySelectorAll("[data-ann]").forEach((x) => x.setAttribute("aria-pressed", x === b));
+  document.querySelectorAll("[data-ann]").forEach((x) => x.setAttribute("aria-selected", x === b));
 }));
 $("saveSite").addEventListener("click", async () => {
   const words = $("words").value.split(/[\n,]+/).map((w) => w.trim()).filter(Boolean).slice(0, 300);
@@ -206,15 +207,15 @@ $("saveSite").addEventListener("click", async () => {
 });
 
 function switchTab(t) {
-  document.querySelectorAll(".tabs [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
+  document.querySelectorAll(".seg [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
   for (const k of ["accounts", "reports", "site"]) $("tab-" + k).hidden = k !== t;
 }
-document.querySelectorAll(".tabs [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
+document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
 
 async function boot(member) {
   if (member.id !== ADMIN_ID) {
-    $("gate").innerHTML = '<div class="deny"><h2>Not allowed</h2><p>This page is only for the site admin.</p><a class="btn" href="/dashboard.html">Go to my dashboard</a></div>';
+    $("gate").innerHTML = '<div class="deny"><h2>Not available</h2><p>This page is only for the site admin.</p><a class="btn sm ghost" href="/dashboard.html">Back to dashboard</a></div>';
     return;
   }
   const [a, m, r] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => [])]);

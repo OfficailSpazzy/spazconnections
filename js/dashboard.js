@@ -61,7 +61,7 @@ function onMember(s) {
 function adminButton() {
   if (!member || member.id !== ADMIN_ID || document.getElementById("adminBtn")) return;
   const a = document.createElement("a");
-  a.id = "adminBtn"; a.className = "btn sm admin-btn"; a.href = "/admin.html"; a.textContent = "🛡️ Admin";
+  a.id = "adminBtn"; a.className = "btn sm admin-btn"; a.href = "/admin.html"; a.textContent = "Admin";
   document.querySelector("header.top").insertBefore(a, document.getElementById("session"));
 }
 async function checkSuspended(p) {
