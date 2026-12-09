@@ -1,5 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
+import { nameHtml, detailsHtml, applyExtras, CARDS } from "/js/extras.js?v=1";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
@@ -584,6 +585,9 @@ export const RINGS = {
   angry: D("Angry", "💢", "Fun extras", { top: { e: "💢", size: 28, y: 2, rot: 0, x: 84, pop: true } }),
   custom: D("Your emoji", "😀", "Make your own")
 };
+// Frames and decorations with no motion (everything else animates). Used to split the lists.
+export const STATIC_FRAMES = new Set(["none", "gold", "wood", "polaroid", "stitched", "cyber", "win98", "city"]);
+export const STATIC_RINGS = new Set(["none", "glow", "neon2", "planet", "leafcrown", "flowers", "catears", "horns", "unicorn", "headphones", "crown", "tophat", "cap", "grad", "santa", "witch", "level", "shades"]);
 export const BTNFX = { none: "None", shine: "Shine", pulse: "Pulse", float: "Wave", pop: "Pop in" };
 const DENSITY = { light: 12, normal: 22, heavy: 40 };
 const CONFETTI = ["#ff4d6d", "#ffd23f", "#3ec1d3", "#7c5cff", "#2ee59d", "#ff8c42"];
@@ -825,29 +829,33 @@ export function renderPage(el, p, { preview = false } = {}) {
     const label = custom || (showHandle && handleFromUrl(l.type, l.url)) || l.label || pl.name;
     const k = "link:" + (l.id || i);
     if (iconsOnly) {
-      return '<a class="lk ic-only" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
+      return '<a class="lk ic-only" style="--brand:' + (pl.color || "#888") + '" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow" aria-label="' + esc(label) + '" title="' + esc(label) + '">' + logoHtml(l.type) + "</a>";
     }
-    return '<a class="lk" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
+    return '<a class="lk" style="--brand:' + (pl.color || "#888") + '" data-k="' + esc(k) + '" href="' + esc(safeUrl(l.url)) + '" target="_blank" rel="noopener nofollow">'
       + '<span class="ic" aria-hidden="true">' + logoHtml(l.type) + "</span>"
       + '<span class="tx">' + esc(label) + "</span></a>";
   });
   const items = linkEls.join("");
   const lay = layoutOf(p.theme);
   const head = tagK(avatarHtml(av, p.theme), "avatar")
-    + '<h1 data-k="name">' + esc(name) + (p.verified ? '<span class="verified" title="Verified by SpazConnections" aria-label="Verified">✓</span>' : "") + "</h1>"
+    + '<h1 data-k="name">' + nameHtml(name, p.theme || {}) + (p.verified ? '<span class="verified" title="Verified by SpazConnections" aria-label="Verified">✓</span>' : "") + "</h1>"
     + (p.username ? '<div class="handle" data-k="handle">@' + esc(p.username) + "</div>" : "")
+    + detailsHtml(p)
     + (p.bio ? '<p class="bio" data-k="bio">' + esc(p.bio) + "</p>" : "")
     + (soundHtml(p.sound, preview) ? tagK(soundHtml(p.sound, preview), "video") : "");
   if (lay.mode === "stack") {
-    el.innerHTML = head
-      + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>")
-      + musicHtml(p.music, preview);
+    const body = head
+      + (items ? '<div class="links' + (iconsOnly ? " icons" : "") + '">' + items + "</div>" : '<p class="empty">' + (preview ? "Add a link to see it here." : "No links yet.") + "</p>");
+    // A card puts your profile on a panel (glass, neon...) in front of the background.
+    const card = p.theme && CARDS[p.theme.card] && p.theme.card !== "none";
+    el.innerHTML = (card ? '<div class="pcard">' + body + "</div>" : body) + musicHtml(p.music, preview);
   } else {
     el.innerHTML = '<div class="canvas' + (lay.mode === "grid" ? " grid" : " free") + '">' + head + items + "</div>" + musicHtml(p.music, preview);
   }
   el.dataset.layout = lay.mode;
   applyDecor(el, p, preview);
   applyBacklight(el, p.sound);
+  applyExtras(el, p, preview);
   if (lay.mode !== "stack") applyLayout(el, lay);
 }
 
@@ -944,7 +952,8 @@ export function wireScrollFade(el, scroller) {
     const scrolled = sc.scrollTop, left = sc.scrollHeight - sc.clientHeight - sc.scrollTop;
     // Only fade once there's something to scroll past, so nothing looks dim on a fresh page.
     const topZone = Math.min(130, h * 0.18, scrolled), botZone = Math.min(70, h * 0.1, Math.max(0, left));
-    const items = el.querySelectorAll(":scope > .avw, :scope > h1, :scope > .handle, :scope > .bio, :scope > .vid, :scope > .snd, :scope > .links > .lk, :scope > .foot, :scope > .empty, :scope > .canvas > [data-k]");
+    const sel = [".avw", "h1", ".handle", ".meta", ".status", ".badges", ".bio", ".vid", ".snd", ".links > .lk", ".foot", ".empty"];
+    const items = el.querySelectorAll(sel.map((x) => ":scope > " + x + ", :scope > .pcard > " + x).join(", ") + ", :scope > .canvas > [data-k]");
     for (const it of items) {
       const r = it.getBoundingClientRect();
       const mid = r.top + r.height / 2 - box.top;

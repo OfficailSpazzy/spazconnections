@@ -2,12 +2,13 @@ import { ADMIN_ID, loadModeration } from "/js/mod.js?v=33";
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
-  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX
+  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS
 } from "/js/lh.js?v=31";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES } from "/js/extras.js?v=1";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -230,7 +231,7 @@ function settingsHtml() {
     + '<div class="field"><label for="f-username">Username</label><div class="at-inp"><span>@</span><input class="inp" id="f-username" data-k="username" value="' + esc(draft.username) + '" autocapitalize="none" spellcheck="false"></div><span class="hint" id="uhint">' + esc(location.host) + "/p.html?u=" + esc(draft.username) + "</span></div>"
     + '<div class="field"><label for="f-displayName">Display name</label><input class="inp" id="f-displayName" data-k="displayName" maxlength="40" value="' + esc(draft.displayName) + '"></div>'
     + '<div class="field" style="margin-bottom:0"><label for="f-bio">Bio</label><textarea class="inp" id="f-bio" data-k="bio" maxlength="200" placeholder="A line or two about you">' + esc(draft.bio) + "</textarea></div>"
-    + "</div>"
+    + "</div>" + detailsEditHtml()
     + '<div class="card" style="margin-top:16px"><p class="sec">Account</p>'
     + '<div class="acct-row"><span class="hint">Signed in as</span><b>' + esc((member && member.loginEmail) || "your account") + "</b></div>"
     + '<div class="acct-row"><span class="hint">Your link</span><a href="' + esc(pageUrl(saved.username)) + '" target="_blank" rel="noopener">' + esc(pageUrl(saved.username).replace(/^https?:\/\//, "")) + "</a></div>"
@@ -286,16 +287,28 @@ function lookHtml() {
     + '<label class="toggle">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
-    + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>";
+    + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
+    + styleExtrasHtml();
 }
 
+// Which keys don't move. Lists show those first under "Static", then the rest under "Animated".
+const staticSet = (map) => (map === FRAMES ? STATIC_FRAMES : map === RINGS ? STATIC_RINGS : new Set(["none"]));
+function orderedKeys(map, groups) {
+  const st = staticSet(map), keys = Object.keys(map), out = [];
+  for (const anim of [false, true]) for (const g of groups) for (const k of keys) if (map[k].group === g && st.has(k) !== anim && k !== "none") out.push(k);
+  return ["none"].concat(out);
+}
 function pickerHtml(map, groups, cur, id, step, label) {
   cur = map[cur] ? cur : "none";
-  const keys = Object.keys(map);
-  const opts = groups.map((g) => {
-    const o = keys.filter((k) => map[k].group === g).map((k) => '<option value="' + k + '"' + (k === cur ? " selected" : "") + ">" + (map[k].icon ? map[k].icon + "  " : "") + esc(map[k].name) + "</option>").join("");
-    return o ? '<optgroup label="' + esc(g) + '">' + o + "</optgroup>" : "";
-  }).join("");
+  const keys = Object.keys(map), st = staticSet(map);
+  const opt = (k) => '<option value="' + k + '"' + (k === cur ? " selected" : "") + ">" + (map[k].icon ? map[k].icon + "  " : "") + esc(map[k].name) + "</option>";
+  let opts = opt("none");
+  for (const anim of [false, true]) {
+    for (const g of groups) {
+      const o = keys.filter((k) => k !== "none" && map[k].group === g && st.has(k) !== anim).map(opt).join("");
+      if (o) opts += '<optgroup label="' + (anim ? "Animated · " : "Static · ") + esc(g) + '">' + o + "</optgroup>";
+    }
+  }
   return '<div class="frame-pick"><button type="button" class="btn sm ghost sq" data-' + step + '="-1" aria-label="Previous">‹</button>'
     + '<div class="sel"><select class="inp" id="' + id + '" aria-label="' + label + '">' + opts + "</select></div>"
     + '<button type="button" class="btn sm ghost sq" data-' + step + '="1" aria-label="Next">›</button>'
@@ -303,7 +316,7 @@ function pickerHtml(map, groups, cur, id, step, label) {
 }
 const frameSelect = (cur) => pickerHtml(FRAMES, FRAME_GROUPS, cur, "frameSel", "fstep", "Frame");
 function stepKey(map, cur, how) {
-  const keys = Object.keys(map).filter((k) => k !== "custom");
+  const keys = orderedKeys(map, map === FRAMES ? FRAME_GROUPS : map === RINGS ? RING_GROUPS : FX_GROUPS).filter((k) => k !== "custom");
   let i = Math.max(0, keys.indexOf(cur || "none"));
   if (how === "r") { let j; do { j = 1 + Math.floor(Math.random() * (keys.length - 1)); } while (keys[j] === cur); return keys[j]; }
   return keys[(i + Number(how) + keys.length) % keys.length];
@@ -332,7 +345,8 @@ function effectsHtml() {
     + '<div class="block"><p class="sec">Profile picture decoration <span class="count">' + (Object.keys(RINGS).length - 1) + ' styles</span></p>' + pickerHtml(RINGS, RING_GROUPS, t.ring, "ringSel", "rstep", "Picture decoration")
     + (t.ring === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="ringEmoji">Emoji that circle your picture</label><input class="inp" id="ringEmoji" maxlength="24" placeholder="🍕⭐" value="' + esc(t.ringEmoji || "") + '"></div>' : "") + "</div>"
     + '<div class="block"><p class="sec">Button animation</p><div class="opts">' + pick(BTNFX, "btnFx", "data-btnfx", t.btnFx) + "</div></div>"
-    + '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon/Gamer frames, ears and picture glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>';
+    + '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon/Gamer frames, ears and picture glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>'
+    + effectsExtrasHtml();
 }
 
 const panel = $("panel");
@@ -649,7 +663,7 @@ function layoutClick(b) {
 
 // ---- Cfgs: saved designs you can switch between, share as a code, or import.
 const CFG_MAX = 20;
-function designOf(theme) { const t = Object.assign({}, theme); delete t.cfgs; return JSON.parse(JSON.stringify(t)); }
+function designOf(theme) { const t = Object.assign({}, theme); delete t.cfgs; delete t.about; return JSON.parse(JSON.stringify(t)); }
 function cfgList() { return Array.isArray(draft.theme.cfgs) ? draft.theme.cfgs : []; }
 function cfgCode(c) { return "SPZ1:" + btoa(unescape(encodeURIComponent(JSON.stringify({ n: c.name, t: c.theme })))); }
 function cfgFromCode(code) {
@@ -704,7 +718,7 @@ async function cfgAction(act, i) {
   const c = list[i];
   if (!c) return;
   if (act === "load") {
-    draft.theme = Object.assign({}, c.theme, { cfgs: list });
+    draft.theme = Object.assign({}, c.theme, { cfgs: list, about: draft.theme.about });
     document.getElementById("fonts").href = FONT_LINK;
     renderPanel(); touch();
     toast("Loaded “" + c.name + "”. Tap Save to put it on your page.");
@@ -836,3 +850,125 @@ function promptUsername() {
   go.onclick = () => { if (okName) finish(okName); };
   $("uKeep").onclick = () => finish(saved.username);
 }
+
+
+// ---------- more customization (name, picture, card, buttons, backgrounds, cursor, intro...) ----------
+// Every list is split into "Static" and "Animated".
+function setBtns(map, key, cur, def, filter) {
+  return Object.entries(map).filter(([k, v]) => !filter || filter(k, v)).map(([k, v]) => '<button type="button" class="opt" data-set="' + key + '" data-val="' + esc(k) + '" aria-pressed="' + ((cur || def) === k) + '">' + esc(typeof v === "string" ? v : v.name) + "</button>").join("");
+}
+function splitBtns(map, key, def) {
+  const cur = draft.theme[key] || def;
+  const st = setBtns(map, key, cur, def, (k, v) => !v.anim), an = setBtns(map, key, cur, def, (k, v) => v.anim);
+  return (st ? '<p class="sub-sec">Static</p><div class="opts">' + st + "</div>" : "") + (an ? '<p class="sub-sec anim">Animated</p><div class="opts">' + an + "</div>" : "");
+}
+const tHex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v : d);
+let namesLoaded = false;
+function loadNameFonts() {
+  if (namesLoaded) return;
+  namesLoaded = true;
+  const fams = Object.values(NAME_FONTS).filter((f) => f.g).map((f) => "family=" + f.g).join("&");
+  const l = document.createElement("link");
+  l.rel = "stylesheet"; l.href = "https://fonts.googleapis.com/css2?" + fams + "&display=swap";
+  document.head.appendChild(l);
+}
+function styleExtrasHtml() {
+  const t = draft.theme;
+  loadNameFonts();
+  const nfont = Object.entries(NAME_FONTS).map(([k, f]) => '<button type="button" class="opt" data-set="nameFont" data-val="' + k + '" aria-pressed="' + ((t.nameFont || "page") === k) + '"' + (f.css ? ' style="font-family:' + f.css.replace(/"/g, "'") + '"' : "") + ">" + esc(f.name) + "</button>").join("");
+  const c = Object.assign({}, PRESETS[t.preset] || PRESETS.midnight, t.custom || {});
+  const grad = /^#[0-9a-f]{6}$/i.test(t.bg2 || "");
+  return '<div class="block"><p class="sec">Name font</p><div class="opts fontgrid">' + nfont + "</div></div>"
+    + '<div class="block"><p class="sec">Name style</p>' + splitBtns(NAME_FX, "nameFx", "none")
+    + '<div class="colors" style="margin-top:12px"><label>Color 1<input type="color" data-tset="nameC1" value="' + tHex(t.nameC1, "#ff5ec4") + '"></label><label>Color 2<input type="color" data-tset="nameC2" value="' + tHex(t.nameC2, "#7c5cff") + '"></label></div>'
+    + '<p class="hint" style="margin-top:6px">Gradient, glow and neon styles (plus gradient buttons and the bio gradient) use these colors.</p></div>'
+    + '<div class="block"><p class="sec">Bio style</p>' + splitBtns(BIO_FX, "bioFx", "none")
+    + (t.bioFx === "rotate" ? '<p class="hint" style="margin-top:8px">Put each line of your bio on its own line. They take turns showing.</p>' : "") + "</div>"
+    + '<div class="block"><p class="sec">Profile picture</p><p class="sub-sec">Shape</p><div class="opts">' + setBtns(AV_SHAPES, "avShape", t.avShape, "circle")
+    + '</div><p class="sub-sec">Size</p><div class="opts">' + setBtns(AV_SIZES, "avSize", t.avSize, "m") + "</div>"
+    + '<p class="sub-sec">Effect</p>' + splitBtns(AV_FX, "avFx", "none") + "</div>"
+    + '<div class="block"><p class="sec">Card</p><p class="hint" style="margin:-4px 0 4px">Puts your profile on a panel in front of the background.</p>' + splitBtns(CARDS, "card", "none")
+    + (t.card && t.card !== "none" ? '<label class="range">See-through<input type="range" min="0" max="100" step="5" data-tset="cardOp" value="' + (t.cardOp === undefined ? 60 : t.cardOp) + '"><span>Solid</span></label>' : "")
+    + '<label class="toggle" style="margin-top:10px">3D tilt when you move your mouse or finger <small class="anim-tag">Animated</small><input type="checkbox" data-tcheck="tilt"' + (t.tilt ? " checked" : "") + "></label></div>"
+    + '<div class="block"><p class="sec">Button style</p>' + splitBtns(BTN_STYLES, "btnStyle", "default")
+    + '<p class="sub-sec anim">Hover effect</p><div class="opts">' + setBtns(BTN_HOVER, "btnHover", t.btnHover, "lift") + "</div>"
+    + '<label class="toggle" style="margin-top:12px">App-colored logos<input type="checkbox" data-tcheck="brandIcons"' + (t.brandIcons ? " checked" : "") + "></label>"
+    + '<label class="toggle" style="margin-top:8px">Text on the left<input type="checkbox" data-tcheck="alignLeft"' + (t.align === "left" ? " checked" : "") + "></label></div>"
+    + '<div class="block"><p class="sec">Gradient background</p><label class="toggle">Blend into a second color<input type="checkbox" data-tcheck="grad"' + (grad ? " checked" : "") + "></label>"
+    + (grad ? '<div class="colors" style="margin-top:12px"><label>Second color<input type="color" data-tset="bg2" value="' + t.bg2 + '"></label></div><label class="range">Angle<input type="range" min="0" max="360" step="15" data-tset="bgAngle" value="' + (Number.isFinite(+t.bgAngle) && t.bgAngle !== undefined ? t.bgAngle : 160) + '"><span>' + (Number.isFinite(+t.bgAngle) && t.bgAngle !== undefined ? t.bgAngle : 160) + "°</span></label>" : "")
+    + (t.bgImage ? '<p class="hint" style="margin-top:8px">Your background image covers the gradient. Remove it to see the gradient.</p>' : "")
+    + (grad || c ? "" : "") + "</div>";
+}
+function effectsExtrasHtml() {
+  const t = draft.theme;
+  const cur = t.cursor || "none";
+  return '<div class="block"><p class="sec">Background pattern</p>' + splitBtns(BG_FX, "bgFx", "none") + "</div>"
+    + '<div class="block"><p class="sec">Cursor</p><p class="sub-sec">Static</p><div class="opts">' + setBtns(CURSORS, "cursor", cur, "none") + "</div>"
+    + (cur === "custom" ? '<div class="field" style="margin:12px 0 0"><label for="curEmoji">Your cursor emoji</label><input class="inp" id="curEmoji" maxlength="8" data-tset="cursorEmoji" placeholder="🦈" value="' + esc(t.cursorEmoji || "") + '"></div>' : "")
+    + '<p class="sub-sec anim">Animated trail</p><div class="opts">' + setBtns(TRAILS, "trail", t.trail, "none") + "</div>"
+    + '<p class="hint" style="margin-top:8px">The trail follows your mouse, or your finger on phones.</p></div>'
+    + '<div class="block"><p class="sec">Entrance animation</p><p class="sub-sec anim">Animated</p><div class="opts">' + setBtns(INTROS, "intro", t.intro, "none") + "</div>"
+    + '<button type="button" class="btn sm ghost" data-replay style="margin-top:10px">▶ Replay</button></div>'
+    + '<div class="block"><p class="sec">Tab title</p><p class="sub-sec anim">Animated</p><div class="opts">' + setBtns(TAB_FX, "tabFx", t.tabFx, "none") + "</div>"
+    + '<p class="hint" style="margin-top:8px">Animates your name in the browser tab on your page.</p></div>'
+    + '<div class="block"><p class="sec">Enter screen</p><label class="toggle">"Click to enter" screen before your page<input type="checkbox" data-tcheck="splash"' + (t.splash ? " checked" : "") + "></label>"
+    + (t.splash ? '<div class="field" style="margin:12px 0 0"><label for="spText">Text</label><input class="inp" id="spText" maxlength="40" data-tset="splashText" placeholder="click to enter" value="' + esc(t.splashText || "") + '"></div><p class="hint" style="margin-top:6px">Visitors tap it first, so your music starts with sound. Shows on your real page, not in this preview.</p>' : "")
+    + "</div>";
+}
+function detailsEditHtml() {
+  const a = draft.theme.about || {};
+  const picked = Array.isArray(a.badges) ? a.badges : [];
+  const badges = Object.entries(BADGES).map(([k, [e, n]]) => '<button type="button" class="opt badge-opt" data-badge="' + k + '" aria-pressed="' + picked.includes(k) + '">' + e + " " + esc(n) + "</button>").join("");
+  return '<div class="card" style="margin-top:16px"><p class="sec">Profile details</p>'
+    + '<div class="row2x"><div class="field"><label for="ab-pr">Pronouns</label><input class="inp" id="ab-pr" data-about="pronouns" maxlength="24" placeholder="he/him" value="' + esc(a.pronouns || "") + '"></div>'
+    + '<div class="field"><label for="ab-loc">Location</label><input class="inp" id="ab-loc" data-about="location" maxlength="40" placeholder="Indiana" value="' + esc(a.location || "") + '"></div></div>'
+    + '<div class="field"><label for="ab-st">Status</label><div class="status-in"><input class="inp" id="ab-se" data-about="statusEmoji" maxlength="8" placeholder="🎮" value="' + esc(a.statusEmoji || "") + '" aria-label="Status emoji"><input class="inp" id="ab-st" data-about="status" maxlength="80" placeholder="What are you up to?" value="' + esc(a.status || "") + '"></div></div>'
+    + '<div class="field"><label>Badges <span class="hint">(pick up to 8)</span></label><div class="opts">' + badges + "</div></div>"
+    + '<label class="toggle">Show how many people viewed my page<input type="checkbox" data-tcheck="showViews"' + (draft.theme.showViews ? " checked" : "") + "></label>"
+    + "</div>";
+}
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-set],[data-badge],[data-replay]");
+  if (!b) return;
+  if (b.hasAttribute("data-replay")) { touch(false); return; }
+  if (b.dataset.badge) {
+    const a = Object.assign({}, draft.theme.about || {});
+    const list = Array.isArray(a.badges) ? a.badges.slice() : [];
+    const i = list.indexOf(b.dataset.badge);
+    if (i >= 0) list.splice(i, 1);
+    else if (list.length >= 8) { toast("You can show up to 8 badges."); return; }
+    else list.push(b.dataset.badge);
+    a.badges = list;
+    draft.theme = Object.assign({}, draft.theme, { about: a });
+  } else {
+    draft.theme = Object.assign({}, draft.theme, { [b.dataset.set]: b.dataset.val });
+  }
+  const y = panel.scrollTop, wy = scrollY;
+  renderPanel();
+  panel.scrollTop = y; scrollTo(scrollX, wy);
+  touch();
+});
+panel.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.dataset.tset) {
+    const k = el.dataset.tset, v = el.type === "range" ? Number(el.value) : el.value;
+    draft.theme = Object.assign({}, draft.theme, { [k]: v });
+    if (el.type === "range" && el.nextElementSibling && k === "bgAngle") el.nextElementSibling.textContent = v + "°";
+    touch();
+  } else if (el.dataset.about) {
+    const a = Object.assign({}, draft.theme.about || {}, { [el.dataset.about]: el.value });
+    draft.theme = Object.assign({}, draft.theme, { about: a });
+    touch();
+  }
+});
+panel.addEventListener("change", (e) => {
+  const el = e.target;
+  if (!el.dataset.tcheck) return;
+  const k = el.dataset.tcheck, set = {};
+  if (k === "alignLeft") set.align = el.checked ? "left" : "center";
+  else if (k === "grad") set.bg2 = el.checked ? "#7c5cff" : "";
+  else set[k] = el.checked;
+  draft.theme = Object.assign({}, draft.theme, set);
+  if (k === "grad" || k === "splash") renderPanel();
+  touch();
+});

@@ -102,7 +102,7 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 .lh .snd-cap{margin-top:8px;font-size:14px;font-weight:600;opacity:.85}
 .lh .vid-badge{position:absolute;right:8px;top:8px;font-size:11px;font-weight:700;padding:4px 8px;border-radius:999px;background:rgba(0,0,0,.6);color:#fff}
 .lh.has-ambi{background:#000!important;--p-text:#ffffff}
-.lh>*:not(.ambi):not(.bgm):not(.fx):not(.frame):not(.banner){position:relative;z-index:1}
+.lh>*:not(.ambi):not(.bgm):not(.fx):not(.frame):not(.banner):not(.bgfx){position:relative;z-index:1}
 .lh .ambi{position:absolute;inset:0;z-index:0;overflow:hidden;pointer-events:none}
 .lh .ambi.fixed{position:fixed}
 .lh .ambi img,.lh .ambi canvas{position:absolute;left:50%;top:50%;width:140%;height:140%;object-fit:cover;transform:translate(-50%,-50%);filter:blur(48px) saturate(1.5) brightness(.75)}

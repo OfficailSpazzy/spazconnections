@@ -1,4 +1,6 @@
 import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=33";
+import { wirePublicExtras } from "/js/extras.js?v=1";
+import { api } from "/js/server.js?v=2";
 import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=31";
 
 const el = document.getElementById("page");
@@ -36,6 +38,8 @@ async function load() {
     wireVideo(el);
     wireMusic(el, p.music);
     wireScrollFade(el);
+    wirePublicExtras(el, p);
+    countView(p);
     document.body.style.background = el.classList.contains("has-ambi") ? "#000" : getComputedStyle(el).getPropertyValue("--p-bg");
     const name = p.displayName || "@" + p.username;
     document.title = name + " | SpazConnections";
@@ -83,4 +87,17 @@ function addReport(target) {
       }
     });
   });
+}
+
+// One view per visitor every 6 hours. The number only shows if the owner turned it on.
+async function countView(p) {
+  const key = "sc_v_" + p.username;
+  let recent = false;
+  try { recent = Date.now() - Number(localStorage.getItem(key) || 0) < 6 * 3600e3; } catch {}
+  try {
+    const r = recent ? await api("/public/view?u=" + encodeURIComponent(p.username)) : await api("/public/view", { method: "POST", body: { u: p.username } });
+    if (!recent) try { localStorage.setItem(key, String(Date.now())); } catch {}
+    const b = el.querySelector(".views b");
+    if (b && typeof r.count === "number") b.textContent = r.count.toLocaleString();
+  } catch {}
 }

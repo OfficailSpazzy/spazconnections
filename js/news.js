@@ -3,6 +3,21 @@
 // Keep the shop out of here: it isn't public yet.
 export const UPDATES = [
   {
+    id: "2026-12-09-2", date: "December 9, 2026", title: "Way more ways to style your page",
+    items: [
+      ["🔤", "Name fonts and styles", "21 fonts just for your name, plus gradient, chrome, rainbow, glitch, wave, fire, neon and more."],
+      ["💬", "Status, badges and pronouns", "Add a status with an emoji, pronouns, your location and up to 8 badges (Settings ⚙)."],
+      ["🖼️", "Picture shapes and effects", "Hexagon, heart, star, blob and more, in 4 sizes, with rainbow spin, float, glitch and other effects."],
+      ["🪟", "Cards", "Put your profile on a glass, neon, rainbow or aurora panel, with 3D tilt."],
+      ["🔘", "Button styles", "Glass, 3D, neon, brutal, holographic and more, plus hover effects and app-colored logos."],
+      ["🌌", "Animated backgrounds", "Starfield, matrix, synthwave, aurora, lava lamp, hyperspace, waves and more, or a two-color gradient."],
+      ["✨", "Cursor trails", "Custom emoji cursors and trails that follow your mouse or finger."],
+      ["🎬", "Entrance animations", "Your page can fade, bounce, flip or cascade in when someone opens it."],
+      ["🚪", "Enter screen and tab title", "A \"click to enter\" screen (so music plays with sound) and an animated browser tab title."],
+      ["👁", "View counter", "Show how many people have viewed your page."]
+    ]
+  },
+  {
     id: "2026-12-09", date: "December 9, 2026", title: "Account recovery and Help",
     items: [
       ["🔑", "Forgot your password?", "Tap \"Forgot password?\" on the login page and we'll email you a reset link."],

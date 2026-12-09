@@ -327,6 +327,27 @@ async function route(req, env, url) {
     return { ok: true };
   }
 
+  // Page views: count one visit (the page only asks to count once per visitor every few hours)
+  // or just read the number. Counts live in the admin-only Views table.
+  if (p === "/public/view" && (m === "POST" || m === "GET")) {
+    const u = String((m === "POST" ? body.u : url.searchParams.get("u")) || "").toLowerCase().replace(/^@/, "");
+    if (!USERNAME.test(u)) throw new HttpError(400, "Bad username.");
+    let row = (await query(env, "Views", { username: u }, { one: true }))[0];
+    let count = row ? +row.count || 0 : 0;
+    if (m === "POST") {
+      const ip = req.headers.get("CF-Connecting-IP") || "x";
+      let fresh = true;
+      if (env.RL) { const { success } = await env.RL.limit({ key: "view:" + ip + ":" + u }); fresh = success; }
+      if (fresh) {
+        if (row) row = await patch(env, "Views", row._id, { count: count + 1 });
+        else if (await profileByName(env, u)) row = await insert(env, "Views", { username: u, count: 1 });
+        else throw new HttpError(404, "No such page.");
+        count = +row.count || count + 1;
+      }
+    }
+    return { count };
+  }
+
   // Forgot password: always the same answer, so nobody can use this to find out who has an account.
   if (p === "/recover/email" && m === "POST") {
     const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
