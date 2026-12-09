@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>What's new — SpazConnections</title>
+<meta name="description" content="The latest features and updates on SpazConnections.">
+<meta name="theme-color" content="#fafaf9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=31">
+<style>
+.wrap{max-width:680px;margin:0 auto;padding:32px max(4vw,16px) 80px}
+.hero h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.hero p{color:var(--mute);margin-top:4px}
+.feed{margin-top:28px;display:grid;gap:30px}
+.rel{position:relative;padding-left:22px;border-left:2px solid var(--line)}
+.rel::before{content:"";position:absolute;left:-7px;top:4px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--ink2)}
+.rel.new::before{background:var(--hi);border-color:var(--hi);box-shadow:0 0 0 4px var(--hi-soft)}
+.rel time{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.rel h2{font-size:20px;font-weight:700;margin:2px 0 12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.tag-new{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:3px 8px;border-radius:999px;background:var(--hi);color:#fff}
+.items{display:grid;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+.it{display:grid;grid-template-columns:40px 1fr;gap:12px;padding:14px 16px;align-items:start}
+.it+.it{border-top:1px solid var(--line)}
+.it .em{width:40px;height:40px;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:19px;font-weight:700}
+.it b{display:block;font-size:15px}
+.it span{display:block;font-size:14px;color:var(--ink2);line-height:1.5;margin-top:2px}
+.back{display:inline-flex;margin-bottom:18px;color:var(--mute);font-size:14px;text-decoration:none}
+.back:hover{color:var(--ink)}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a>
+  <nav id="session"></nav>
+</header>
+<main class="wrap">
+  <a class="back" href="/dashboard.html">← Back to dashboard</a>
+  <div class="hero"><h1>What's new</h1><p>The latest features on SpazConnections.</p></div>
+  <div class="feed" id="feed"></div>
+</main>
+<script type="module">
+import { UPDATES, markSeen } from "/js/news.js?v=1";
+import { mountSession } from "/js/session.js";
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+let seen = "";
+try { seen = localStorage.getItem("sc_news_seen") || ""; } catch {}
+document.getElementById("feed").innerHTML = UPDATES.map((u, i) => {
+  const isNew = u.id > seen && i === 0;
+  return '<section class="rel' + (isNew ? " new" : "") + '"><time datetime="' + esc(u.id) + '">' + esc(u.date) + "</time>"
+    + "<h2>" + esc(u.title) + (isNew ? '<span class="tag-new">New</span>' : "") + "</h2>"
+    + '<div class="items">' + u.items.map(([em, t, d]) => '<div class="it"><span class="em" aria-hidden="true">' + esc(em) + "</span><div><b>" + esc(t) + "</b><span>" + esc(d) + "</span></div></div>").join("") + "</div></section>";
+}).join("");
+markSeen();
+// Back goes where you came from: the dashboard, or the home page.
+const back = document.querySelector(".back");
+if (!/dashboard/.test(document.referrer)) { back.href = "/index.html"; back.textContent = "← Home"; }
+mountSession(document.getElementById("session"));
+</script>
+</body>
+</html>

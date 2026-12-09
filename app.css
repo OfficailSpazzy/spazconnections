@@ -402,3 +402,10 @@ select.inp{appearance:none;-webkit-appearance:none;padding-right:32px;background
 .rep-msg{min-height:1em;color:#b91c1c!important}
 .suspended{max-width:440px;margin:60px auto;text-align:center;display:grid;gap:10px;padding:24px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
 .admin-btn{margin-left:auto;margin-right:10px}
+
+/* header: What's new link (icon only on small phones) */
+.top nav a,.top nav button{white-space:nowrap}
+.top .wn{position:relative;display:inline-flex;align-items:center;gap:6px}
+.top .wn .dot{position:absolute;top:-3px;right:-7px;width:8px;height:8px;border-radius:50%;background:#ef4444;box-shadow:0 0 0 2px #fafaf9}
+.top .wn svg{width:16px;height:16px;fill:currentColor}
+@media (max-width:460px){.top .wn span{display:none}.top .wn svg{width:20px;height:20px}}
