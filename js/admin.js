@@ -280,7 +280,7 @@ function renderProducts() {
     const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
     const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !(p.buyUrl || p.shopifyVariantId) ? "Coming soon" : p.shopifyVariantId ? "Shopify" : "Checkout link"].filter(Boolean).join(" · ");
     return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline preload="metadata"></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
-      + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + ((p.categories || []).length ? " · " + esc(p.categories.join(", ")) : p.category ? " · " + esc(p.category) : "") + (state ? " · " + state : "") + "</small></div>"
+      + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + ((p.categories || []).length ? " · " + esc(p.categories.join(", ")) : p.category ? " · " + esc(p.category) : "") + (p.vendor && p.vendor.username ? " · by @" + esc(p.vendor.username) : "") + (state ? " · " + state : "") + "</small></div>"
       + '<div class="acts"><button type="button" class="icon-btn" data-p="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="icon-btn" data-p="down" aria-label="Move down"' + (i < products.length - 1 ? "" : " disabled") + '>↓</button>'
       + '<button type="button" class="btn sm ghost" data-p="edit">Edit</button></div></div>';
   }).join("") : '<div class="empty-state">No products yet. Tap "Add product" to make your first one.</div>') + "</div>";
@@ -293,6 +293,10 @@ function editorHtml(p) {
     + '<div class="three"><div class="field"><label for="pName">Name</label><input class="inp" id="pName" maxlength="80" value="' + esc(p.name || "") + '"></div>'
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
     + '<div class="field"><label for="pCat">Categories</label><input class="inp" id="pCat" maxlength="200" placeholder="e.g. Hoodies, Merch" value="' + esc((p.categories || [p.category]).filter(Boolean).join(", ")) + '"></div></div>'
+    + '<div class="field"><label for="pVend">Vendor</label><select class="inp" id="pVend"><option value="">No vendor</option>'
+    + accounts.filter((a) => a.owner && a.username).slice().sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username))
+      .map((a) => '<option value="' + esc(a.owner) + '"' + (a.owner === p.vendorId ? " selected" : "") + ">" + esc(a.name || a.username) + " (@" + esc(a.username) + ")</option>").join("")
+    + '</select><p class="hint">The account selling this. Their name and photo show on the item.</p></div>'
     + '<div class="field"><label for="pDesc">Description</label><textarea class="inp" id="pDesc" maxlength="1000">' + esc(p.description || "") + "</textarea></div>"
     + '<div class="field"><label for="pShop">Shopify variant ID (optional)</label><input class="inp" id="pShop" inputmode="numeric" placeholder="Used once Shopify is connected" value="' + esc(p.shopifyVariantId || "") + '"></div>'
     + '<div class="field"><label for="pBuy">Checkout link (optional, private)</label><input class="inp" id="pBuy" placeholder="Stripe or PayPal link. Only approved members are sent here." value="' + esc(p.buyUrl || "") + '"></div>'
@@ -330,7 +334,7 @@ $("prodEdit").addEventListener("change", async (e) => {
   } catch (err) { $("pImgS").textContent = "Upload failed: " + (err && err.message ? err.message : "error"); }
 });
 function readEditor() {
-  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), categories: $("pCat").value.split(",").map((c) => c.trim()).filter(Boolean), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), shopifyVariantId: $("pShop").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked });
+  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), categories: $("pCat").value.split(",").map((c) => c.trim()).filter(Boolean), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), shopifyVariantId: $("pShop").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked, vendorId: $("pVend").value });
 }
 $("prodEdit").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-p]");

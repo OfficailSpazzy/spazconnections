@@ -1,13 +1,13 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
-import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
+import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=30";
 import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
-let items = [], cat = "All", isAdmin = false, editMode = false;
+let items = [], cat = "All", isAdmin = false, editMode = false, vendorList = null;
 // Options (colors, sizes…). Members get them ready-made from the server; the admin builds them from the saved list.
 function optionsOf(p) {
   if (Array.isArray(p.options)) return p.options;
@@ -52,17 +52,36 @@ function catsOf(p) {
   for (const c of list) { const t = String(c || "").trim(); if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t); }
   return out;
 }
+// Who sells an item: { username, name, avatar } from their account, or null.
+const vendorOf = (p) => (p && p.vendor && typeof p.vendor === "object" && p.vendor.username ? p.vendor : null);
+function vAvatar(v, cls) {
+  const u = v && v.avatar && safeUrl(v.avatar);
+  return u ? '<img class="' + cls + '" src="' + esc(u) + '" alt="" loading="lazy">' : '<span class="' + cls + '" aria-hidden="true">' + esc(((v && (v.name || v.username)) || "?").charAt(0).toUpperCase()) + "</span>";
+}
 function card(p, tag) {
   tag = tag || "button";
   return "<" + tag + (tag === "button" ? ' type="button"' : "") + ' class="prod' + (p.hidden && editMode ? " is-hidden" : "") + '" data-id="' + esc(p._id || "") + '"><div class="img">' + img(p) + badge(p) + '</div><div class="body">'
-    + (catsOf(p).length ? '<span class="cat">' + catsOf(p).slice(0, 2).map(esc).join(" · ") + (catsOf(p).length > 2 ? " +" + (catsOf(p).length - 2) : "") + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + priceLabel(p) + "</span></div></" + tag + ">";
+    + (catsOf(p).length ? '<span class="cat">' + catsOf(p).slice(0, 2).map(esc).join(" · ") + (catsOf(p).length > 2 ? " +" + (catsOf(p).length - 2) : "") + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + "</span>" + (vendorOf(p) ? '<span class="by">by ' + esc(vendorOf(p).name) + "</span>" : "") + '<span class="pr">' + priceLabel(p) + "</span></div></" + tag + ">";
 }
 
 // ---- Filters: category, sort, search, in stock only (remembered on this device)
 const prefs = (() => { try { return JSON.parse(localStorage.getItem("sc_shopf") || "{}"); } catch { return {}; } })();
 let sortBy = prefs.sort || "featured", query = "", inStock = !!prefs.inStock;
+// Vendor filter by @username; /shop/?vendor=name opens the shop on one seller.
+let vend = (new URLSearchParams(location.search).get("vendor") || "").toLowerCase().replace(/^@/, "") || "All";
 const savePrefs = () => { try { localStorage.setItem("sc_shopf", JSON.stringify({ sort: sortBy, inStock })); } catch {} };
-const SORTS = { featured: "Featured", low: "Price: low to high", high: "Price: high to low", az: "Name: A to Z" };
+const SORTS = { featured: "Featured", low: "Price: low to high", high: "Price: high to low", az: "Name: A to Z", vendor: "Vendor: A to Z" };
+function vendors() {
+  const m = new Map();
+  for (const p of visible()) {
+    const v = vendorOf(p);
+    if (!v) continue;
+    const k = v.username.toLowerCase();
+    if (!m.has(k)) m.set(k, Object.assign({ n: 0 }, v));
+    m.get(k).n++;
+  }
+  return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+}
 const visible = () => items.filter((p) => editMode || !p.hidden);
 function categories() {
   const counts = new Map();
@@ -72,12 +91,17 @@ function categories() {
 function filtered() {
   const q = query.trim().toLowerCase();
   let list = visible().filter((p) => (cat === "All" || catsOf(p).includes(cat))
+    && (vend === "All" || (vendorOf(p) && vendorOf(p).username.toLowerCase() === vend))
     && (!inStock || !p.soldOut)
-    && (!q || [p.name, catsOf(p).join(" "), p.description].some((t) => String(t || "").toLowerCase().includes(q))));
+    && (!q || [p.name, catsOf(p).join(" "), p.description, vendorOf(p) && vendorOf(p).name, vendorOf(p) && "@" + vendorOf(p).username].some((t) => String(t || "").toLowerCase().includes(q))));
   const price = (p) => +p.price || 0;
   if (sortBy === "low") list = list.slice().sort((a, b) => price(a) - price(b));
   else if (sortBy === "high") list = list.slice().sort((a, b) => price(b) - price(a));
   else if (sortBy === "az") list = list.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  else if (sortBy === "vendor") {
+    const vn = (p) => (vendorOf(p) ? vendorOf(p).name.toLowerCase() : "\uffff"); // items with no vendor go last
+    list = list.slice().sort((a, b) => vn(a).localeCompare(vn(b)) || String(a.name || "").localeCompare(String(b.name || "")));
+  }
   return list;
 }
 function renderFilters() {
@@ -89,6 +113,15 @@ function renderFilters() {
   chips.innerHTML = '<button type="button" class="chip" data-c="All" aria-pressed="' + (cat === "All") + '">All <span>' + visible().length + "</span></button>"
     + [...counts].map(([c, n]) => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + " <span>" + n + "</span></button>").join("")
     + (isAdmin && editMode ? '<button type="button" class="chip manage" data-manage="1">Manage categories</button>' : "");
+  // Vendors row: each seller with their photo and item count; tap to see only their items.
+  const vs = vendors();
+  if (vend !== "All" && !vs.some((v) => v.username.toLowerCase() === vend)) vend = "All";
+  const vr = document.getElementById("vendors");
+  vr.hidden = !vs.length;
+  vr.innerHTML = vs.length ? '<p class="vlabel">Vendors</p><div class="vrow-list">'
+    + '<button type="button" class="vend" data-v="All" aria-pressed="' + (vend === "All") + '"><span class="vav all" aria-hidden="true">★</span><span class="vn">All</span><span class="vc">' + visible().length + "</span></button>"
+    + vs.map((v) => '<button type="button" class="vend" data-v="' + esc(v.username.toLowerCase()) + '" aria-pressed="' + (vend === v.username.toLowerCase()) + '">' + vAvatar(v, "vav") + '<span class="vn">' + esc(v.name) + '</span><span class="vc">' + v.n + (v.n === 1 ? " item" : " items") + "</span></button>").join("")
+    + "</div>" : "";
   const sel = document.getElementById("sortSel");
   if (!sel.options.length) sel.innerHTML = Object.entries(SORTS).map(([k, v]) => '<option value="' + k + '">' + v + "</option>").join("");
   sel.value = sortBy;
@@ -99,10 +132,10 @@ function render() {
   renderFilters();
   const list = filtered();
   const add = editMode ? '<button type="button" class="prod add" data-add="1" aria-label="Add item"><span class="plus" aria-hidden="true">+</span><span class="addtx">Add item</span></button>' : "";
-  const filtering = cat !== "All" || inStock || query.trim();
+  const filtering = cat !== "All" || vend !== "All" || inStock || query.trim();
   grid.innerHTML = list.length || add
     ? '<div class="grid">' + list.map((p) => card(p)).join("") + add + "</div>"
-    : filtering ? '<div class="empty"><h2>No matches</h2><p>Try another category or search.</p><button type="button" class="btn sm ghost" data-clear="1">Clear filters</button></div>'
+    : filtering ? '<div class="empty"><h2>No matches</h2><p>Try another category, vendor or search.</p><button type="button" class="btn sm ghost" data-clear="1">Clear filters</button></div>'
     : '<div class="empty"><h2>Opening soon</h2><p>Nothing here yet. Check back later.</p></div>';
   renderBar();
 }
@@ -141,7 +174,10 @@ function openProduct(p) {
     + (catsOf(p).length ? '<div class="tags">' + catsOf(p).map((c) => '<button type="button" class="tag" data-tag="' + esc(c) + '">' + esc(c) + "</button>").join("") + "</div>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr" data-price></div>'
     + (opts.length ? '<div class="opts-pick" role="radiogroup" aria-label="Options">' + opts.map((o) => '<button type="button" class="opt-chip" role="radio" data-opt="' + esc(o.id) + '"' + (o.soldOut ? ' data-out="1"' : "") + ">" + esc(o.name) + "</button>").join("") + "</div>" : "")
     + (p.description ? '<p class="desc">' + esc(p.description) + "</p>" : "")
-    + '<div data-buyarea></div></div></div>';
+    + '<div data-buyarea></div>'
+    + (vendorOf(p) ? '<div class="seller">' + vAvatar(vendorOf(p), "vav") + '<div class="sw"><span class="hint">Sold by</span><b>' + esc(vendorOf(p).name) + '</b><span class="hint">@' + esc(vendorOf(p).username) + "</span></div>"
+      + '<div class="sbtns"><button type="button" class="btn sm ghost" data-vend="' + esc(vendorOf(p).username.toLowerCase()) + '">More from them</button><a class="btn sm ghost" href="' + esc(pageUrl(vendorOf(p).username)) + '" target="_blank" rel="noopener">View page</a></div></div>' : "")
+    + "</div></div>";
   document.body.appendChild(m);
   wireGallery(m);
   const show = () => {
@@ -163,6 +199,8 @@ function openProduct(p) {
     if (e.target === m || e.target.closest(".x")) return close();
     const tg = e.target.closest("[data-tag]");
     if (tg) { cat = tg.dataset.tag; close(); render(); return document.getElementById("filters").scrollIntoView({ behavior: "smooth" }); }
+    const vb = e.target.closest("[data-vend]");
+    if (vb) { vend = vb.dataset.vend; cat = "All"; close(); render(); return document.getElementById("filters").scrollIntoView({ behavior: "smooth" }); }
     const oc = e.target.closest("[data-opt]");
     if (oc) { pick = opts.find((o) => o.id === oc.dataset.opt); return show(); }
     const b = e.target.closest("[data-buy]");
@@ -243,6 +281,7 @@ function openEditor(orig) {
   d.gallery = galleryOf(d).map((g, i) => ({ url: g.url, type: g.type, ref: refs[i] || g.url }));
   if (isNew) d.sort = items.length ? Math.max(...items.map((x) => +x.sort || 0)) + 1 : 0;
   d.categories = catsOf(d); d.category = d.categories.join(", ");
+  d.vendorId = d.vendorId || "";
   const start = JSON.stringify(d);
   const allCats = () => { const s = []; for (const x of items) for (const c of catsOf(x)) if (!s.some((o) => o.toLowerCase() === c.toLowerCase())) s.push(c); return s; };
   const m = document.createElement("div");
@@ -259,6 +298,7 @@ function openEditor(orig) {
     + '<div class="field ed-cats"><label for="eCat">Categories</label><div class="ed-tags"></div>'
     + '<div class="ed-catadd"><input class="inp" id="eCat" maxlength="30" placeholder="Type a category, e.g. Hoodies" enterkeyhint="done" autocomplete="off"><button type="button" class="btn sm ghost" data-ct="add">Add</button></div>'
     + '<div class="ed-sugg"></div></div>'
+    + '<div class="field"><label for="eVend">Vendor</label><select class="inp" id="eVend"><option value="">No vendor</option></select><p class="hint">Who sells this. Their account name and photo show on the item.</p></div>'
     + '<div class="field"><label for="eDesc">Description</label><textarea class="inp" id="eDesc" maxlength="1000" placeholder="Sizes, materials, what\'s included…"></textarea></div>'
     + '<details class="ed-more"' + (d.buyUrl || d.shopifyVariantId ? " open" : "") + '><summary>Checkout</summary>'
     + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
@@ -274,6 +314,21 @@ function openEditor(orig) {
   const f = { name: "eName", price: "ePrice", description: "eDesc", buyUrl: "eBuy", shopifyVariantId: "eShop" };
   for (const [k, id] of Object.entries(f)) $e(id).value = d[k] ?? "";
   $e("eSold").checked = !!d.soldOut; $e("eHide").checked = !!d.hidden;
+  // Vendor picker: every account, loaded once. The item keeps the account, not the name.
+  const fillVendors = (list) => {
+    const sel = $e("eVend");
+    const cur = list.some((a) => a.id === d.vendorId) || !d.vendorId ? "" : '<option value="' + esc(d.vendorId) + '">' + esc(vendorOf(d) ? vendorOf(d).name + " (@" + vendorOf(d).username + ")" : "Current vendor") + "</option>";
+    sel.innerHTML = '<option value="">No vendor</option>' + cur + list.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name) + (a.name.toLowerCase() !== a.username.toLowerCase() ? " (@" + esc(a.username) + ")" : "") + "</option>").join("");
+    sel.value = d.vendorId;
+  };
+  fillVendors(vendorList || []);
+  if (!vendorList) api("/admin/vendors", { auth: true }).then((r) => { vendorList = r.items || []; if (m.isConnected) fillVendors(vendorList); }).catch(() => {});
+  $e("eVend").addEventListener("change", () => {
+    d.vendorId = $e("eVend").value;
+    const a = (vendorList || []).find((x) => x.id === d.vendorId);
+    d.vendor = a ? { username: a.username, name: a.name, avatar: a.avatar } : null;
+    preview();
+  });
   d.variants = (Array.isArray(d.variants) ? d.variants : []).map((v) => Object.assign({}, v));
   const vid = () => Math.random().toString(36).slice(2, 10);
   const drawVariants = () => {
@@ -429,7 +484,11 @@ document.getElementById("stockChk").addEventListener("change", (e) => { inStock 
 document.getElementById("search").addEventListener("input", (e) => { query = e.target.value; render(); });
 grid.addEventListener("click", (e) => {
   if (!e.target.closest("[data-clear]")) return;
-  cat = "All"; inStock = false; query = ""; document.getElementById("search").value = ""; savePrefs(); render();
+  cat = "All"; vend = "All"; inStock = false; query = ""; document.getElementById("search").value = ""; savePrefs(); render();
+});
+document.getElementById("vendors").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-v]");
+  if (b) { vend = b.dataset.v === vend ? "All" : b.dataset.v; render(); }
 });
 chips.addEventListener("click", (e) => {
   if (e.target.closest("[data-manage]")) return manageCategories();

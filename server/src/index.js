@@ -224,21 +224,34 @@ function catsOf(v) {
   }
   return out.slice(0, 10);
 }
+// Vendors: an item stores the seller's account (member) ID. Their name, @ and photo are read
+// from their page every time, so renames and new photos show up in the shop on their own.
+async function vendorMap(env, products) {
+  const ids = [...new Set(products.map((x) => x.vendor).filter(Boolean))];
+  const map = {};
+  if (!ids.length) return map;
+  for (const r of await query(env, "Profiles", { _owner: { $hasSome: ids } })) {
+    if (!r._owner || map[r._owner]) continue;
+    map[r._owner] = { username: String(r.username || ""), name: String(r.displayName || r.username || ""), avatar: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "" };
+  }
+  return map;
+}
+const vendorOf = (x, vmap) => (x.vendor && vmap[x.vendor] && vmap[x.vendor].username ? vmap[x.vendor] : null);
 const canBuy = (x, v) => !!((v && (v.buyUrl || v.shopifyVariantId)) || x.buyUrl || x.shopifyVariantId);
 // What an approved member sees: no checkout links, no Shopify IDs, short-lived image link.
-async function memberProduct(env, base, x) {
+async function memberProduct(env, base, x, vmap) {
   const vs = variantsOf(x);
   const options = vs.map((v) => ({ id: v.id, name: v.name, price: v.price === null ? x.price : v.price, soldOut: !!(x.soldOut || v.soldOut), media: v.media, buyable: !x.soldOut && !v.soldOut && canBuy(x, v) }));
   const allOut = !!x.soldOut || (options.length > 0 && options.every((o) => o.soldOut));
   return {
     _id: x._id, name: x.name, price: x.price, description: x.description, category: catsOf(x.category).join(", "), categories: catsOf(x.category),
     soldOut: allOut, buyable: options.length ? options.some((o) => o.buyable) : !x.soldOut && canBuy(x),
-    options, gallery: await mediaList(env, base, x.image)
+    vendor: vendorOf(x, vmap || {}), options, gallery: await mediaList(env, base, x.image)
   };
 }
 // What the admin sees: everything, plus a viewable image link.
-async function adminProduct(env, base, x) {
-  return Object.assign({}, x, { categories: catsOf(x.category), variants: variantsOf(x), mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
+async function adminProduct(env, base, x, vmap) {
+  return Object.assign({}, x, { vendorId: x.vendor || "", vendor: vendorOf(x, vmap || {}), categories: catsOf(x.category), variants: variantsOf(x), mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
 }
 async function shopifyCheckout(env, variantId) {
   const gid = String(variantId).startsWith("gid://") ? variantId : "gid://shopify/ProductVariant/" + variantId;
@@ -385,7 +398,8 @@ async function route(req, env, url) {
     if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
     const all = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
     const shown = me.id === env.ADMIN_ID ? all : all.filter((x) => !x.hidden);
-    return { items: await Promise.all(shown.map((x) => memberProduct(env, base, x))) };
+    const vmap = await vendorMap(env, shown);
+    return { items: await Promise.all(shown.map((x) => memberProduct(env, base, x, vmap))) };
   }
   // Checkout: only approved members, only for products that are for sale. Every attempt is logged.
   if (p === "/shop/checkout" && m === "POST") {
@@ -424,11 +438,25 @@ async function route(req, env, url) {
         query(env, "Checkouts", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 1 }),
         query(env, "HelpRequests", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 2 }).catch(() => [])
       ]);
-      return { profiles, mod: modShape(mod), reports, checkouts, help, products: await Promise.all(products.map((x) => adminProduct(env, base, x))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
+      const vmap = await vendorMap(env, products);
+      return { profiles, mod: modShape(mod), reports, checkouts, help, products: await Promise.all(products.map((x) => adminProduct(env, base, x, vmap))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
     }
     if (p === "/admin/products" && m === "GET") {
       const products = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
-      return { items: await Promise.all(products.map((x) => adminProduct(env, base, x))) };
+      const vmap = await vendorMap(env, products);
+      return { items: await Promise.all(products.map((x) => adminProduct(env, base, x, vmap))) };
+    }
+    // Every account that can be picked as a vendor (name, @, photo).
+    if (p === "/admin/vendors" && m === "GET") {
+      const rows = await query(env, "Profiles", {}, { pages: 50 });
+      const seen = new Set(), items = [];
+      for (const r of rows) {
+        if (!r._owner || !r.username || seen.has(r._owner)) continue;
+        seen.add(r._owner);
+        items.push({ id: r._owner, username: String(r.username), name: String(r.displayName || r.username), avatar: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "" });
+      }
+      items.sort((a, b) => a.name.localeCompare(b.name));
+      return { items };
     }
     if (p === "/admin/products/order" && m === "POST") {
       const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 500) : [];
@@ -451,7 +479,8 @@ async function route(req, env, url) {
         description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: catsOf(Array.isArray(x.categories) ? x.categories : x.category).join(", "),
         buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
         soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0,
-        variants: JSON.stringify(cleanVariants(x.variants))
+        variants: JSON.stringify(cleanVariants(x.variants)),
+        vendor: (() => { const v = String(x.vendorId !== undefined ? x.vendorId : typeof x.vendor === "string" ? x.vendor : ""); return /^[\w-]{3,64}$/.test(v) ? v : ""; })()
       };
       const refs = (Array.isArray(x.mediaRefs) ? x.mediaRefs : refsOf(x.imageRef !== undefined ? x.imageRef : x.image))
         .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);
@@ -462,7 +491,7 @@ async function route(req, env, url) {
         for (const r of refsOf(old && old.image)) if (r.startsWith("kv:") && !refs.includes(r)) await env.SHOP_IMAGES.delete(r.slice(3));
       }
       const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
-      return { product: await adminProduct(env, base, saved) };
+      return { product: await adminProduct(env, base, saved, await vendorMap(env, [saved])) };
     }
     // Help requests: reply / close, give a claimed username, or email a reset link.
     const hr = p.match(/^\/admin\/help\/([\w-]+)(?:\/(give|reset))?$/);
