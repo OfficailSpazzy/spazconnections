@@ -135,17 +135,29 @@ async function signedImage(env, base, ref) {
   const key = String(ref).slice(3), exp = Math.floor(Date.now() / 1000) + IMG_TTL;
   return base + "/img/" + encodeURIComponent(key) + "?e=" + exp + "&s=" + (await hmac(env, key + "." + exp));
 }
+// Stored videos use keys starting "vid_"; older public links are judged by their file ending.
+// A product's "image" field holds one media reference, or a JSON list of them for a gallery.
+function refsOf(v) {
+  const t = String(v || "").trim();
+  if (!t) return [];
+  if (t.startsWith("[")) { try { const a = JSON.parse(t); return Array.isArray(a) ? a.map(String).filter(Boolean) : []; } catch { return []; } }
+  return [t];
+}
+async function mediaList(env, base, v) {
+  return Promise.all(refsOf(v).map(async (r) => ({ url: await signedImage(env, base, r), type: mediaOf(r) })));
+}
+const mediaOf = (ref) => /^kv:vid_/.test(String(ref || "")) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(ref || "")) ? "video" : "image";
 // What an approved member sees: no checkout links, no Shopify IDs, short-lived image link.
 async function memberProduct(env, base, x) {
   return {
     _id: x._id, name: x.name, price: x.price, description: x.description, category: x.category,
     soldOut: !!x.soldOut, buyable: !x.soldOut && !!(x.buyUrl || x.shopifyVariantId),
-    image: await signedImage(env, base, x.image)
+    gallery: await mediaList(env, base, x.image)
   };
 }
 // What the admin sees: everything, plus a viewable image link.
 async function adminProduct(env, base, x) {
-  return Object.assign({}, x, { imageRef: x.image || "", image: await signedImage(env, base, x.image) });
+  return Object.assign({}, x, { mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
 }
 async function shopifyCheckout(env, variantId) {
   const gid = String(variantId).startsWith("gid://") ? variantId : "gid://shopify/ProductVariant/" + variantId;
@@ -176,17 +188,29 @@ async function route(req, env, url) {
     if (exp < Date.now() / 1000 || sig !== (await hmac(env, im[1] + "." + exp))) return new Response("Link expired", { status: 403 });
     const obj = await env.SHOP_IMAGES.getWithMetadata(im[1], { type: "arrayBuffer" });
     if (!obj.value) return new Response("Not found", { status: 404 });
-    return new Response(obj.value, { headers: { "Content-Type": (obj.metadata && obj.metadata.type) || "image/jpeg", "Cache-Control": "private, max-age=" + Math.max(0, exp - Math.floor(Date.now() / 1000)), "X-Content-Type-Options": "nosniff" } });
+    const buf = obj.value, size = buf.byteLength;
+    const headers = { "Content-Type": (obj.metadata && obj.metadata.type) || "image/jpeg", "Cache-Control": "private, max-age=" + Math.max(0, exp - Math.floor(Date.now() / 1000)), "X-Content-Type-Options": "nosniff", "Accept-Ranges": "bytes" };
+    // Videos are fetched in pieces (iPhones require this to play them).
+    const rg = /^bytes=(\d*)-(\d*)$/.exec(req.headers.get("Range") || "");
+    if (rg && (rg[1] || rg[2])) {
+      let start = rg[1] ? +rg[1] : Math.max(0, size - +rg[2]);
+      let end = rg[1] && rg[2] ? Math.min(+rg[2], size - 1) : size - 1;
+      if (start >= size || start > end) return new Response(null, { status: 416, headers: { "Content-Range": "bytes */" + size } });
+      return new Response(buf.slice(start, end + 1), { status: 206, headers: Object.assign(headers, { "Content-Range": "bytes " + start + "-" + end + "/" + size, "Content-Length": String(end - start + 1) }) });
+    }
+    return new Response(buf, { headers: Object.assign(headers, { "Content-Length": String(size) }) });
   }
   if (p === "/admin/image" && m === "POST") {
     await needAdmin(req, env);
     const type = (req.headers.get("Content-Type") || "").split(";")[0];
-    if (!/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new HttpError(400, "Upload a JPG, PNG, WebP or GIF.");
+    const isVideo = /^video\/(mp4|webm|quicktime)$/.test(type);
+    if (!isVideo && !/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new HttpError(400, "Upload a photo (JPG, PNG, WebP, GIF) or a video (MP4, WebM, MOV).");
     const buf = await req.arrayBuffer();
-    if (buf.byteLength > 5 * 1024 * 1024) throw new HttpError(400, "Image too big (5 MB max).");
-    const key = "img_" + crypto.randomUUID().replace(/-/g, "");
+    const max = isVideo ? 24 : 5;
+    if (buf.byteLength > max * 1024 * 1024) throw new HttpError(400, (isVideo ? "Video" : "Image") + " too big (" + max + " MB max).");
+    const key = (isVideo ? "vid_" : "img_") + crypto.randomUUID().replace(/-/g, "");
     await env.SHOP_IMAGES.put(key, buf, { metadata: { type } });
-    return { ref: "kv:" + key, url: await signedImage(env, base, "kv:" + key) };
+    return { ref: "kv:" + key, url: await signedImage(env, base, "kv:" + key), media: isVideo ? "video" : "image" };
   }
 
   const body = m === "POST" ? await req.json().catch(() => ({})) : {};
@@ -281,7 +305,14 @@ async function route(req, env, url) {
         buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
         soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0
       };
-      data.image = String(x.imageRef !== undefined ? x.imageRef : x.image || "");
+      const refs = (Array.isArray(x.mediaRefs) ? x.mediaRefs : refsOf(x.imageRef !== undefined ? x.imageRef : x.image))
+        .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);
+      data.image = refs.length > 1 ? JSON.stringify(refs) : refs[0] || "";
+      // Files dropped from the gallery are deleted from storage.
+      if (x._id) {
+        const old = (await query(env, "Products", { _id: x._id }, { one: true }))[0];
+        for (const r of refsOf(old && old.image)) if (r.startsWith("kv:") && !refs.includes(r)) await env.SHOP_IMAGES.delete(r.slice(3));
+      }
       const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
       return { product: await adminProduct(env, base, saved) };
     }
@@ -289,7 +320,7 @@ async function route(req, env, url) {
     if (prod && m === "DELETE") {
       const x = (await query(env, "Products", { _id: prod[1] }, { one: true }))[0];
       await remove(env, "Products", prod[1]);
-      if (x && String(x.image || "").startsWith("kv:")) await env.SHOP_IMAGES.delete(String(x.image).slice(3));
+      for (const r of refsOf(x && x.image)) if (r.startsWith("kv:")) await env.SHOP_IMAGES.delete(r.slice(3));
       return { ok: true };
     }
     // Fully delete an account: their page row and their Wix member.

@@ -1,7 +1,7 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=6";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=7";
 import { uploadImage } from "/js/upload.js?v=13";
 import { API_BASE, api } from "/js/server.js?v=2";
 import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=33";
@@ -277,18 +277,19 @@ function renderCheckouts() {
 }
 function renderProducts() {
   $("prods").innerHTML = '<div class="list">' + (products.length ? products.map((p, i) => {
-    const u = p.image && safeUrl(p.image);
+    const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
     const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !(p.buyUrl || p.shopifyVariantId) ? "Coming soon" : p.shopifyVariantId ? "Shopify" : "Checkout link"].filter(Boolean).join(" · ");
-    return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? '<img class="th" src="' + esc(u) + '" alt="">' : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
+    return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline preload="metadata"></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
       + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + (p.category ? " · " + esc(p.category) : "") + (state ? " · " + state : "") + "</small></div>"
       + '<div class="acts"><button type="button" class="icon-btn" data-p="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="icon-btn" data-p="down" aria-label="Move down"' + (i < products.length - 1 ? "" : " disabled") + '>↓</button>'
       + '<button type="button" class="btn sm ghost" data-p="edit">Edit</button></div></div>';
   }).join("") : '<div class="empty-state">No products yet. Tap "Add product" to make your first one.</div>') + "</div>";
 }
 function editorHtml(p) {
-  const u = p.image && safeUrl(p.image);
+  const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
+  const n = (p.mediaRefs || []).length;
   return '<div class="editor"><h3>' + (p._id ? "Edit product" : "New product") + "</h3>"
-    + '<div class="ed-img">' + (u ? '<img class="th" src="' + esc(u) + '" alt="">' : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">' + (u ? "Replace image" : "Upload image") + '</label><input id="pImg" type="file" accept="image/*" hidden><p class="hint" id="pImgS" style="margin-top:6px">Stored privately. Only approved members can load it.</p></div></div>'
+    + '<div class="ed-img">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline autoplay loop></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">Add photos or videos</label><input id="pImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden><p class="hint" id="pImgS" style="margin-top:6px">' + n + (n === 1 ? " item" : " items") + ' in the gallery. Reorder or remove them on the <a href="/shop/" target="_blank" rel="noopener">shop page</a>.</p></div></div>'
     + '<div class="three"><div class="field"><label for="pName">Name</label><input class="inp" id="pName" maxlength="80" value="' + esc(p.name || "") + '"></div>'
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
     + '<div class="field"><label for="pCat">Category</label><input class="inp" id="pCat" maxlength="30" placeholder="e.g. Merch" value="' + esc(p.category || "") + '"></div></div>'
@@ -318,8 +319,13 @@ $("prodEdit").addEventListener("change", async (e) => {
   if (e.target.id !== "pImg" || !e.target.files[0]) return;
   $("pImgS").textContent = "Uploading…";
   try {
-    const up = await uploadProductImage(e.target.files[0]);
-    readEditor(); editing.imageRef = up.ref; editing.image = up.url;
+    readEditor();
+    editing.mediaRefs = (editing.mediaRefs || []).slice();
+    editing.gallery = (editing.gallery || []).slice();
+    for (const file of [...e.target.files].slice(0, 10 - editing.mediaRefs.length)) {
+      const up = await uploadProductImage(file);
+      editing.mediaRefs.push(up.ref); editing.gallery.push({ url: up.url, type: up.media || "image" });
+    }
     $("prodEdit").innerHTML = editorHtml(editing);
   } catch (err) { $("pImgS").textContent = "Upload failed: " + (err && err.message ? err.message : "error"); }
 });

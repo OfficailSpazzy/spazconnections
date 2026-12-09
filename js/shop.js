@@ -1,7 +1,7 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=6";
+import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=7";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";
 
@@ -10,9 +10,18 @@ const grid = document.getElementById("grid"), chips = document.getElementById("c
 let items = [], cat = "All", isAdmin = false, editMode = false;
 const forSale = (p) => p.buyable !== undefined ? p.buyable : !p.soldOut && !!(p.buyUrl || p.shopifyVariantId);
 
-function img(p, cls) {
-  const u = p.image && safeUrl(p.image);
-  return u ? '<img src="' + esc(u) + '" alt="' + esc(p.name) + '" loading="lazy">' : '<span class="ph">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span>";
+const galleryOf = (p) => (Array.isArray(p.gallery) ? p.gallery : p.image ? [{ url: p.image, type: p.media || "image" }] : []).filter((g) => g && safeUrl(g.url));
+function mediaHtml(g, alt, opts) {
+  opts = opts || {};
+  if (!g) return "";
+  const u = esc(safeUrl(g.url));
+  if (g.type === "video") return '<video src="' + u + '" muted playsinline loop preload="metadata"' + (opts.controls ? " controls" : " autoplay") + (opts.autoplay ? " autoplay" : "") + "></video>";
+  return '<img src="' + u + '" alt="' + esc(alt || "") + '" loading="lazy">';
+}
+function img(p) {
+  const g = galleryOf(p);
+  if (!g.length) return '<span class="ph">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span>";
+  return mediaHtml(g[0], p.name) + (g.length > 1 ? '<span class="count" aria-label="' + g.length + ' photos and videos">' + g.length + "</span>" : "");
 }
 function badge(p) {
   if (isAdmin && editMode && p.hidden) return '<span class="badge out">Hidden</span>';
@@ -45,18 +54,37 @@ function renderBar() {
     + '<span class="hint">' + (editMode ? "Tap an item to change it, or the + to add one. Only you see this." : "This is what approved members see.") + "</span>";
 }
 
+function galleryHtml(p) {
+  const g = galleryOf(p);
+  if (!g.length) return img(p);
+  return '<div class="slides">' + g.map((x, i) => '<div class="slide">' + mediaHtml(x, p.name, { controls: x.type === "video", autoplay: i === 0 }) + "</div>").join("") + "</div>"
+    + (g.length > 1 ? '<div class="dots">' + g.map((_, i) => '<i' + (i ? "" : ' class="on"') + "></i>").join("") + "</div>" : "");
+}
+function wireGallery(root) {
+  const sl = root.querySelector(".slides");
+  if (!sl) return;
+  const dots = [...root.querySelectorAll(".dots i")], vids = [...sl.querySelectorAll("video")];
+  sl.addEventListener("scroll", () => {
+    const i = Math.round(sl.scrollLeft / sl.clientWidth);
+    dots.forEach((d, k) => d.classList.toggle("on", k === i));
+    [...sl.children].forEach((c, k) => { const v = c.querySelector("video"); if (v) { if (k === i) v.play().catch(() => {}); else v.pause(); } });
+  }, { passive: true });
+  dots.forEach((d, k) => d.addEventListener("click", () => sl.scrollTo({ left: k * sl.clientWidth, behavior: "smooth" })));
+  void vids;
+}
 function openProduct(p) {
 
   const m = document.createElement("div");
   m.className = "modal";
-  m.innerHTML = '<div class="sheet" role="dialog" aria-label="' + esc(p.name) + '"><button class="x" type="button" aria-label="Close">✕</button><div class="big">' + img(p) + '</div><div class="info">'
+  m.innerHTML = '<div class="sheet" role="dialog" aria-label="' + esc(p.name) + '"><button class="x" type="button" aria-label="Close">✕</button><div class="big">' + galleryHtml(p) + '</div><div class="info">'
     + (p.category ? '<span class="hint">' + esc(p.category) + "</span>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr">' + money(p.price) + "</div>"
     + (p.description ? '<p class="desc">' + esc(p.description) + "</p>" : "")
     + (p.soldOut ? '<button class="btn" disabled>Sold out</button>'
-      : p.buyable ? '<button class="btn" type="button" data-buy="' + esc(p._id) + '">Buy now</button><p class="note" data-buymsg></p>'
+      : forSale(p) ? '<button class="btn" type="button" data-buy="' + esc(p._id) + '">Buy now</button><p class="note" data-buymsg></p>'
       : '<button class="btn" disabled>Coming soon</button><p class="note">This item isn\'t for sale yet.</p>')
     + "</div></div>";
   document.body.appendChild(m);
+  wireGallery(m);
   const close = () => { m.remove(); document.removeEventListener("keydown", esc_); };
   const esc_ = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", esc_);
@@ -86,7 +114,10 @@ document.getElementById("adminBar").addEventListener("click", (e) => {
 // ---- Admin: edit right on the shop page
 function openEditor(orig) {
   const isNew = !orig;
-  const d = Object.assign({ name: "", price: "", category: "", description: "", buyUrl: "", shopifyVariantId: "", soldOut: false, hidden: false, image: "", imageRef: "" }, orig || {});
+  const d = Object.assign({ name: "", price: "", category: "", description: "", buyUrl: "", shopifyVariantId: "", soldOut: false, hidden: false }, orig || {});
+  // Gallery being edited: each entry knows its stored reference and a viewable link.
+  const refs = Array.isArray(d.mediaRefs) ? d.mediaRefs : [];
+  d.gallery = galleryOf(d).map((g, i) => ({ url: g.url, type: g.type, ref: refs[i] || g.url }));
   if (isNew) d.sort = items.length ? Math.max(...items.map((x) => +x.sort || 0)) + 1 : 0;
   const start = JSON.stringify(d);
   const cats = [...new Set(items.map((x) => x.category).filter(Boolean))];
@@ -94,8 +125,8 @@ function openEditor(orig) {
   m.className = "modal";
   m.innerHTML = '<div class="sheet editor" role="dialog" aria-label="' + (isNew ? "Add item" : "Edit item") + '"><button class="x" type="button" aria-label="Close">✕</button>'
     + '<div class="ed-left"><p class="ed-label">Preview</p><div class="ed-card"></div>'
-    + '<label class="btn sm ghost ed-photo" for="eImg">Upload photo</label><input id="eImg" type="file" accept="image/*" hidden>'
-    + '<button type="button" class="linkbtn" data-ed="noimg">Remove photo</button><p class="ed-status" aria-live="polite"></p>'
+    + '<p class="ed-label">Photos &amp; videos <span class="ed-n"></span></p><div class="ed-strip"></div><input id="eImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden>'
+    + '<p class="hint">First one shows on the shop. Up to 10. Videos up to 24 MB.</p><p class="ed-status" aria-live="polite"></p>'
     + (isNew ? "" : '<div class="ed-move"><button type="button" class="btn sm ghost" data-ed="left">← Move earlier</button><button type="button" class="btn sm ghost" data-ed="right">Move later →</button></div>')
     + '</div><form class="ed-form" novalidate><h2>' + (isNew ? "New item" : "Edit item") + "</h2>"
     + '<div class="field"><label for="eName">Name</label><input class="inp" id="eName" maxlength="80" required placeholder="e.g. Spaz Hoodie"></div>'
@@ -118,8 +149,12 @@ function openEditor(orig) {
   const preview = () => {
     read();
     m.querySelector(".ed-card").innerHTML = card(d, "div");
-    m.querySelector(".ed-photo").textContent = d.image ? "Change photo" : "Upload photo";
-    m.querySelector('[data-ed="noimg"]').hidden = !d.image;
+    m.querySelector(".ed-n").textContent = d.gallery.length ? "(" + d.gallery.length + "/10)" : "";
+    m.querySelector(".ed-strip").innerHTML = d.gallery.map((g, i) => '<div class="thumb">' + mediaHtml(g, "", { autoplay: false }) + (g.type === "video" ? '<span class="vtag">▶</span>' : "")
+      + '<button type="button" class="tx" data-g="del" data-i="' + i + '" aria-label="Remove">✕</button>'
+      + (i ? '<button type="button" class="tl" data-g="left" data-i="' + i + '" aria-label="Move earlier">‹</button>' : "")
+      + (i < d.gallery.length - 1 ? '<button type="button" class="tr" data-g="right" data-i="' + i + '" aria-label="Move later">›</button>' : "") + "</div>").join("")
+      + (d.gallery.length < 10 ? '<label class="thumb addm" for="eImg" aria-label="Add photos or videos"><span>+</span></label>' : "");
   };
   preview();
   m.querySelector(".ed-form").addEventListener("input", preview);
@@ -132,12 +167,25 @@ function openEditor(orig) {
   const onKey = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", onKey);
   $e("eImg").addEventListener("change", async (e) => {
-    const file = e.target.files[0];
-    if (!file) return;
-    status.textContent = "Uploading photo…";
-    try { const up = await uploadProductImage(file); d.imageRef = up.ref; d.image = up.url; status.textContent = ""; preview(); }
-    catch (x) { status.textContent = "Upload failed: " + ((x && x.message) || "error"); }
+    const files = [...e.target.files].slice(0, 10 - d.gallery.length);
     e.target.value = "";
+    let n = 0;
+    for (const file of files) {
+      n++;
+      status.textContent = "Uploading " + n + " of " + files.length + (file.type.startsWith("video/") ? " (videos take a bit)…" : "…");
+      try { const up = await uploadProductImage(file); d.gallery.push({ url: up.url, type: up.media || "image", ref: up.ref }); preview(); }
+      catch (x) { status.textContent = file.name + ": " + ((x && x.message) || "upload failed"); return; }
+    }
+    status.textContent = "";
+  });
+  m.querySelector(".ed-strip").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-g]");
+    if (!b) return;
+    e.preventDefault();
+    const i = +b.dataset.i, gl = d.gallery;
+    if (b.dataset.g === "del") gl.splice(i, 1);
+    else { const j = b.dataset.g === "left" ? i - 1 : i + 1; [gl[i], gl[j]] = [gl[j], gl[i]]; }
+    preview();
   });
   m.addEventListener("click", async (e) => {
     if (e.target === m || e.target.closest(".x")) return close();
@@ -145,7 +193,6 @@ function openEditor(orig) {
     if (!b) return;
     const a = b.dataset.ed;
     if (a === "cancel") return close();
-    if (a === "noimg") { d.image = ""; d.imageRef = ""; return preview(); }
     if (a === "left" || a === "right") {
       const i = items.findIndex((x) => x._id === d._id), j = a === "left" ? i - 1 : i + 1;
       if (i < 0 || j < 0 || j >= items.length) return;
@@ -171,7 +218,9 @@ function openEditor(orig) {
     const btn = m.querySelector('.ed-form [type="submit"]');
     btn.disabled = true; err.textContent = "";
     try {
-      const saved = await saveProduct(Object.assign({}, d, { imageRef: d.imageRef || "" }));
+      const body = Object.assign({}, d, { mediaRefs: d.gallery.map((g) => g.ref) });
+      delete body.gallery; delete body.image; delete body.imageRef;
+      const saved = await saveProduct(body);
       const i = items.findIndex((x) => x._id === saved._id);
       if (i >= 0) items[i] = saved; else items.push(saved);
       render(); close(true);

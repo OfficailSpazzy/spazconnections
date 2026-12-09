@@ -74,7 +74,11 @@ export async function checkout(productId) {
 // Shrink a picture in the browser (GIFs are kept as they are), then store it privately on the server.
 export async function uploadProductImage(file) {
   let blob = file, type = file.type;
-  if (type !== "image/gif") {
+  if (type.startsWith("video/")) {
+    if (file.size > 24 * 1024 * 1024) throw new Error("Video too big (24 MB max). Try a shorter clip.");
+    if (type === "video/quicktime" || type === "video/mp4" || type === "video/webm") { /* sent as-is */ }
+    else throw new Error("Use an MP4, MOV or WebM video.");
+  } else if (type !== "image/gif") {
     const img = await createImageBitmap(file);
     const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
     const c = document.createElement("canvas");
