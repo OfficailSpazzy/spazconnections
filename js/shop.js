@@ -35,14 +35,51 @@ function card(p, tag) {
     + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + money(p.price) + "</span></div></" + tag + ">";
 }
 
+// ---- Filters: category, sort, search, in stock only (remembered on this device)
+const prefs = (() => { try { return JSON.parse(localStorage.getItem("sc_shopf") || "{}"); } catch { return {}; } })();
+let sortBy = prefs.sort || "featured", query = "", inStock = !!prefs.inStock;
+const savePrefs = () => { try { localStorage.setItem("sc_shopf", JSON.stringify({ sort: sortBy, inStock })); } catch {} };
+const SORTS = { featured: "Featured", low: "Price: low to high", high: "Price: high to low", az: "Name: A to Z" };
+const visible = () => items.filter((p) => editMode || !p.hidden);
+function categories() {
+  const counts = new Map();
+  for (const p of visible()) if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+  return counts;
+}
+function filtered() {
+  const q = query.trim().toLowerCase();
+  let list = visible().filter((p) => (cat === "All" || p.category === cat)
+    && (!inStock || !p.soldOut)
+    && (!q || [p.name, p.category, p.description].some((t) => String(t || "").toLowerCase().includes(q))));
+  const price = (p) => +p.price || 0;
+  if (sortBy === "low") list = list.slice().sort((a, b) => price(a) - price(b));
+  else if (sortBy === "high") list = list.slice().sort((a, b) => price(b) - price(a));
+  else if (sortBy === "az") list = list.slice().sort((a, b) => String(a.name || "").localeCompare(String(b.name || "")));
+  return list;
+}
+function renderFilters() {
+  const counts = categories();
+  if (cat !== "All" && !counts.has(cat)) cat = "All";
+  const f = document.getElementById("filters");
+  f.hidden = !visible().length;
+  chips.hidden = !counts.size && !isAdmin;
+  chips.innerHTML = '<button type="button" class="chip" data-c="All" aria-pressed="' + (cat === "All") + '">All <span>' + visible().length + "</span></button>"
+    + [...counts].map(([c, n]) => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + " <span>" + n + "</span></button>").join("")
+    + (isAdmin && editMode ? '<button type="button" class="chip manage" data-manage="1">Manage categories</button>' : "");
+  const sel = document.getElementById("sortSel");
+  if (!sel.options.length) sel.innerHTML = Object.entries(SORTS).map(([k, v]) => '<option value="' + k + '">' + v + "</option>").join("");
+  sel.value = sortBy;
+  document.getElementById("stockChk").checked = inStock;
+}
+
 function render() {
-  const cats = ["All", ...new Set(items.map((p) => p.category).filter(Boolean))];
-  chips.hidden = cats.length < 3;
-  chips.innerHTML = cats.map((c) => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + "</button>").join("");
-  const list = items.filter((p) => (cat === "All" || p.category === cat) && (editMode || !p.hidden));
+  renderFilters();
+  const list = filtered();
   const add = editMode ? '<button type="button" class="prod add" data-add="1" aria-label="Add item"><span class="plus" aria-hidden="true">+</span><span class="addtx">Add item</span></button>' : "";
+  const filtering = cat !== "All" || inStock || query.trim();
   grid.innerHTML = list.length || add
     ? '<div class="grid">' + list.map((p) => card(p)).join("") + add + "</div>"
+    : filtering ? '<div class="empty"><h2>No matches</h2><p>Try another category or search.</p><button type="button" class="btn sm ghost" data-clear="1">Clear filters</button></div>'
     : '<div class="empty"><h2>Opening soon</h2><p>Nothing here yet. Check back later.</p></div>';
   renderBar();
 }
@@ -110,6 +147,52 @@ document.getElementById("adminBar").addEventListener("click", (e) => {
   const b = e.target.closest("[data-mode]");
   if (b) { editMode = b.dataset.mode === "edit"; render(); }
 });
+
+// ---- Admin: rename or remove a category on every item that uses it
+function manageCategories() {
+  const m = document.createElement("div");
+  m.className = "modal";
+  const draw = () => {
+    const counts = new Map();
+    for (const p of items) if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    m.innerHTML = '<div class="sheet small" role="dialog" aria-label="Manage categories"><button class="x" type="button" aria-label="Close">✕</button><div class="info">'
+      + "<h2>Categories</h2><p class=\"note\" style=\"text-align:left\">Categories come from your items. To add a new one, type it in an item's Category box.</p>"
+      + (counts.size ? '<div class="catlist">' + [...counts].map(([c, n]) => '<div class="catrow" data-c="' + esc(c) + '"><input class="inp" value="' + esc(c) + '" maxlength="30" aria-label="Category name"><span class="n">' + n + (n === 1 ? " item" : " items") + '</span><button type="button" class="btn sm ghost" data-cat="rename">Rename</button><button type="button" class="btn sm warn" data-cat="remove">Remove</button></div>').join("") + "</div>"
+        : '<p class="note">No categories yet.</p>')
+      + '<p class="ed-status" aria-live="polite"></p></div></div>';
+  };
+  draw();
+  document.body.appendChild(m);
+  const close = () => { m.remove(); render(); };
+  m.addEventListener("click", async (e) => {
+    if (e.target === m || e.target.closest(".x")) return close();
+    const b = e.target.closest("[data-cat]");
+    if (!b) return;
+    const row = b.closest(".catrow"), from = row.dataset.c;
+    const to = b.dataset.cat === "remove" ? "" : row.querySelector("input").value.trim().slice(0, 30);
+    if (b.dataset.cat === "rename" && (!to || to === from)) return;
+    if (b.dataset.cat === "remove" && !confirm("Remove the \"" + from + "\" category? Its items stay in the shop, just without a category.")) return;
+    const st = m.querySelector(".ed-status");
+    const hit = items.filter((p) => p.category === from);
+    m.querySelectorAll("button").forEach((x) => (x.disabled = true));
+    let done = 0;
+    try {
+      for (const p of hit) {
+        st.textContent = "Updating " + (++done) + " of " + hit.length + "…";
+        const body = Object.assign({}, p, { category: to });
+        delete body.gallery; delete body.image;
+        const saved = await saveProduct(body);
+        items[items.findIndex((x) => x._id === p._id)] = saved;
+      }
+      if (cat === from) cat = to || "All";
+      draw();
+      m.querySelector(".ed-status").textContent = b.dataset.cat === "remove" ? "Removed." : "Renamed.";
+    } catch (x) {
+      st.textContent = "Stopped: " + ((x && x.message) || "error");
+      m.querySelectorAll("button").forEach((y) => (y.disabled = false));
+    }
+  });
+}
 
 // ---- Admin: edit right on the shop page
 function openEditor(orig) {
@@ -227,7 +310,15 @@ function openEditor(orig) {
     } catch (x) { err.textContent = "Couldn't save: " + ((x && x.message) || "error"); btn.disabled = false; }
   });
 }
+document.getElementById("sortSel").addEventListener("change", (e) => { sortBy = e.target.value; savePrefs(); render(); });
+document.getElementById("stockChk").addEventListener("change", (e) => { inStock = e.target.checked; savePrefs(); render(); });
+document.getElementById("search").addEventListener("input", (e) => { query = e.target.value; render(); });
+grid.addEventListener("click", (e) => {
+  if (!e.target.closest("[data-clear]")) return;
+  cat = "All"; inStock = false; query = ""; document.getElementById("search").value = ""; savePrefs(); render();
+});
 chips.addEventListener("click", (e) => {
+  if (e.target.closest("[data-manage]")) return manageCategories();
   const b = e.target.closest(".chip");
   if (b) { cat = b.dataset.c; render(); }
 });

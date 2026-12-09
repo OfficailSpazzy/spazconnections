@@ -17,7 +17,23 @@
 .head{display:flex;align-items:flex-end;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:22px}
 .head h1{font-size:32px;font-weight:800;letter-spacing:-.03em}
 .head p{color:var(--mute);margin-top:4px}
-.chips{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:22px}
+.filters{display:grid;gap:12px;margin-bottom:22px}
+.chips{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;white-space:nowrap}
+.chip span{font-weight:500;opacity:.55;margin-left:2px}
+.chip.manage{border-style:dashed;color:var(--mute)}
+.ftools{display:grid;grid-template-columns:minmax(0,1fr) 200px auto;gap:8px;align-items:center}
+.ftools .inp{height:42px}
+.search{padding-left:38px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2716%27 height=%2716%27 fill=%27none%27 stroke=%27%2371717a%27 stroke-width=%272%27%3E%3Ccircle cx=%277%27 cy=%277%27 r=%275%27/%3E%3Cpath d=%27m11 11 4 4%27/%3E%3C/svg%3E") no-repeat 13px center}
+.sort{appearance:none;-webkit-appearance:none;padding-right:34px;cursor:pointer;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 fill=%27none%27 stroke=%27%2371717a%27 stroke-width=%272%27%3E%3Cpath d=%27m2 4 4 4 4-4%27/%3E%3C/svg%3E") no-repeat right 13px center}
+.stock{display:flex;align-items:center;gap:8px;font-size:14px;font-weight:500;color:var(--ink2);white-space:nowrap;cursor:pointer;padding:0 4px}
+.stock input{width:17px;height:17px;accent-color:var(--hi)}
+.sheet.small{max-width:520px;grid-template-columns:1fr}
+.catlist{display:grid;gap:8px}
+.catrow{display:grid;grid-template-columns:minmax(0,1fr) auto auto auto;gap:8px;align-items:center}
+.catrow .n{font-size:13px;color:var(--mute);white-space:nowrap}
+.empty .btn{justify-self:center}
 .chip{height:36px;padding:0 14px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font:600 14px Inter,sans-serif;color:var(--ink2);cursor:pointer}
 .chip[aria-pressed="true"]{background:var(--ink);border-color:var(--ink);color:#fff}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:18px}
@@ -109,7 +125,7 @@
 .ed-err{font-size:13px;color:var(--err);min-height:1em}
 .ed-actions{display:flex;gap:8px;flex-wrap:wrap}
 .btn.warn{background:transparent;color:var(--err);box-shadow:inset 0 0 0 1px var(--line)}
-@media (max-width:640px){.sheet.editor{grid-template-columns:1fr}.ed-left{grid-template-columns:120px 1fr;align-items:start;padding:16px}.ed-left .ed-label,.ed-left .ed-strip,.ed-left .hint,.ed-left .ed-status,.ed-left .ed-move{grid-column:1/-1}.ed-card{grid-column:1/-1;max-width:200px}.ed-form{padding:18px}.grid>.prod.add{min-height:200px}}
+@media (max-width:640px){.ftools{grid-template-columns:1fr 1fr}.ftools .search{grid-column:1/-1}.catrow{grid-template-columns:1fr auto auto}.catrow .n{display:none}.sheet.editor{grid-template-columns:1fr}.ed-left{grid-template-columns:120px 1fr;align-items:start;padding:16px}.ed-left .ed-label,.ed-left .ed-strip,.ed-left .hint,.ed-left .ed-status,.ed-left .ed-move{grid-column:1/-1}.ed-card{grid-column:1/-1;max-width:200px}.ed-form{padding:18px}.grid>.prod.add{min-height:200px}}
 [hidden]{display:none!important}
 @media (max-width:640px){.grid,.skel-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.prod .body{padding:10px 12px 12px}.prod .nm{font-size:14px}.sheet{grid-template-columns:1fr}.head h1{font-size:26px}}
 </style>
@@ -122,7 +138,14 @@
 <main class="wrap">
   <div class="head"><div><h1>Shop</h1><p>Members only.</p></div></div>
   <div class="admin-bar" id="adminBar" hidden></div>
-  <div class="chips" id="chips" hidden></div>
+  <div class="filters" id="filters" hidden>
+    <div class="chips" id="chips" hidden></div>
+    <div class="ftools">
+      <input class="inp search" id="search" type="search" placeholder="Search" aria-label="Search the shop" autocomplete="off">
+      <select class="inp sort" id="sortSel" aria-label="Sort"></select>
+      <label class="stock"><input type="checkbox" id="stockChk"> In stock only</label>
+    </div>
+  </div>
   <div id="grid"><div class="skel-grid"><i></i><i></i><i></i><i></i></div></div>
 </main>
 <script type="module">import("/js/shop.js?t=" + Date.now());</script>
