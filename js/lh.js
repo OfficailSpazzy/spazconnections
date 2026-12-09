@@ -54,17 +54,47 @@ export const FONT_LINK = "https://fonts.googleapis.com/css2?family=Inter:wght@40
 
 export const SHAPES = { round: "999px", soft: "14px", square: "4px" };
 
+// Each preset is a complete design: colors plus fonts, name style, picture, card, buttons,
+// background animation, effects and cursor. Picking one replaces the previous look.
 export const PRESETS = {
-  midnight: { name: "Midnight", bg: "#0f0f17", text: "#ffffff", btn: "#1e1e2e", btnText: "#ffffff", outline: false },
-  violet: { name: "Violet", bg: "linear-gradient(160deg,#7c5cff,#2b1a7a)", text: "#ffffff", btn: "#ffffff", btnText: "#2b1a7a", outline: false },
-  sunset: { name: "Sunset", bg: "linear-gradient(160deg,#ff7a59,#ff3d77 55%,#7b2ff7)", text: "#ffffff", btn: "rgba(255,255,255,.18)", btnText: "#ffffff", outline: true },
-  paper: { name: "Paper", bg: "#f5f4f0", text: "#111111", btn: "#ffffff", btnText: "#111111", outline: true },
-  mint: { name: "Mint", bg: "#d9f7e8", text: "#0b3d2a", btn: "#0b3d2a", btnText: "#d9f7e8", outline: false },
-  ocean: { name: "Ocean", bg: "linear-gradient(180deg,#0a2540,#0f6cbd)", text: "#ffffff", btn: "#ffffff", btnText: "#0a2540", outline: false },
-  neon: { name: "Neon", bg: "#050505", text: "#39ff14", btn: "transparent", btnText: "#39ff14", outline: true },
-  blush: { name: "Blush", bg: "#ffe4ec", text: "#5a1630", btn: "#5a1630", btnText: "#ffe4ec", outline: false },
-  green: { name: "Green", bg: "radial-gradient(circle at 50% -10%,#2f8f3a,#0f3a17 55%,#071c0b)", text: "#dcffd2", btn: "rgba(76,175,80,.22)", btnText: "#e8ffe0", outline: true, extras: { fx: "weed", frame: "smoke", ring: "leafcrown", font: "grotesk", fxColor: "#4caf50" } }
+  midnight: { name: "Midnight", bg: "#0f0f17", text: "#ffffff", btn: "#1e1e2e", btnText: "#ffffff", outline: false,
+    extras: { font: "inter", shape: "soft", nameFont: "syne", nameFx: "glow", nameC1: "#a78bfa", nameC2: "#6d28d9", avFx: "glow", card: "glass", btnStyle: "glass", btnHover: "glow", bgFx: "stars", ring: "galaxy", intro: "fade", trail: "sparkles", fxColor: "#a78bfa" } },
+  violet: { name: "Violet", bg: "linear-gradient(160deg,#7c5cff,#2b1a7a)", text: "#ffffff", btn: "#ffffff", btnText: "#2b1a7a", outline: false,
+    extras: { font: "poppins", shape: "round", nameFont: "righteous", nameFx: "holo", avShape: "squircle", avFx: "float", card: "aurora", btnStyle: "soft", btnHover: "grow", bgFx: "lava", nameC1: "#f0abfc", nameC2: "#818cf8", ring: "sparkles", fx: "glitter", fxDensity: "light", intro: "zoom", trail: "stars", fxColor: "#c4b5fd" } },
+  sunset: { name: "Sunset", bg: "linear-gradient(160deg,#ff7a59,#ff3d77 55%,#7b2ff7)", text: "#ffffff", btn: "rgba(255,255,255,.18)", btnText: "#ffffff", outline: true,
+    extras: { font: "poppins", shape: "round", nameFont: "pacifico", nameFx: "gradient", nameC1: "#ffd23f", nameC2: "#ffffff", avFx: "breathe", card: "glass", btnStyle: "glass", btnHover: "lift", bgFx: "synth", ring: "glow", intro: "cascade", trail: "hearts", fxColor: "#ffd23f" } },
+  paper: { name: "Paper", bg: "#f5f4f0", text: "#111111", btn: "#ffffff", btnText: "#111111", outline: true,
+    extras: { font: "grotesk", shape: "square", nameFont: "caveat", nameFx: "none", avShape: "rounded", avFx: "shadow", card: "paper", btnStyle: "brutal", btnHover: "tilt", bgFx: "paper", frame: "sketch", intro: "drop", cursor: "custom", cursorEmoji: "✏️", bioFx: "typewriter" } },
+  mint: { name: "Mint", bg: "#d9f7e8", text: "#0b3d2a", btn: "#0b3d2a", btnText: "#d9f7e8", outline: false,
+    extras: { font: "poppins", shape: "round", nameFont: "comfortaa", nameFx: "gradient", nameC1: "#0b3d2a", nameC2: "#2ec27e", avShape: "blob", avFx: "float", card: "float", cardOp: 35, btnStyle: "soft", btnHover: "grow", bgFx: "bubbles", fx: "clovers", fxDensity: "light", ring: "flowers", intro: "bounce", trail: "leaves", fxColor: "#2ec27e" } },
+  ocean: { name: "Ocean", bg: "linear-gradient(180deg,#0a2540,#0f6cbd)", text: "#ffffff", btn: "#ffffff", btnText: "#0a2540", outline: false,
+    extras: { font: "inter", shape: "soft", nameFont: "bebas", nameFx: "shimmer", avFx: "float", card: "glass", btnStyle: "soft", btnHover: "lift", bgFx: "waves", fx: "bubbles", fxDensity: "light", ring: "glow", intro: "slide", trail: "bubbles", fxColor: "#7dd3fc", nameC1: "#7dd3fc", nameC2: "#ffffff" } },
+  neon: { name: "Neon", bg: "#050505", text: "#39ff14", btn: "transparent", btnText: "#39ff14", outline: true,
+    extras: { font: "mono", shape: "square", nameFont: "vt323", nameFx: "glitch", avShape: "hexagon", avFx: "glitch", card: "neon", cardOp: 70, btnStyle: "neon", btnHover: "glow", bgFx: "matrix", ring: "electric", intro: "flip", trail: "ghost", cursor: "🎮", tabFx: "typing", fxColor: "#39ff14", bioFx: "typewriter" } },
+  blush: { name: "Blush", bg: "#ffe4ec", text: "#5a1630", btn: "#5a1630", btnText: "#ffe4ec", outline: false,
+    extras: { font: "poppins", shape: "round", nameFont: "lobster", nameFx: "sparkle", nameC1: "#ff5ea8", nameC2: "#c026d3", avShape: "heart", avSize: "l", avFx: "pulse", card: "float", cardOp: 30, btnStyle: "soft", btnHover: "grow", fx: "sakura", fxDensity: "light", ring: "bunny", frame: "kawaii", intro: "bounce", trail: "hearts", fxColor: "#ff7eb6" } },
+  green: { name: "Green", bg: "radial-gradient(circle at 50% -10%,#2f8f3a,#0f3a17 55%,#071c0b)", text: "#dcffd2", btn: "rgba(76,175,80,.22)", btnText: "#e8ffe0", outline: true,
+    extras: { fx: "weed", frame: "smoke", ring: "leafcrown", font: "grotesk", shape: "soft", fxColor: "#4caf50", nameFont: "marker", nameFx: "flow", nameC1: "#9cff57", nameC2: "#2f8f3a", avFx: "float", card: "glass", btnStyle: "glass", btnHover: "glow", bgFx: "fireflies", intro: "blur", trail: "leaves" } },
+  cyber: { name: "Cyber", bg: "#07070f", text: "#e0f7ff", btn: "rgba(0,240,255,.08)", btnText: "#00f0ff", outline: true,
+    extras: { font: "grotesk", shape: "square", nameFont: "orbitron", nameFx: "neon", avShape: "octagon", avFx: "glitch", card: "flow", btnStyle: "neon", btnHover: "glow", bgFx: "network", frame: "cyber", ring: "neon2", intro: "flip", trail: "rainbow", tabFx: "scroll", cursor: "🗡️", palette: "custom", pal1: "#00f0ff", pal2: "#ff00e5", pal3: "#fcee0a" } },
+  vapor: { name: "Vaporwave", bg: "linear-gradient(180deg,#1a0633,#5b1a7a 55%,#ff71ce)", text: "#ffffff", btn: "rgba(255,255,255,.14)", btnText: "#ffffff", outline: true,
+    extras: { font: "grotesk", shape: "round", nameFont: "audiowide", nameFx: "retro", avShape: "diamond", avSize: "l", avFx: "hue", card: "glass", cardOp: 30, btnStyle: "holo", btnHover: "tilt", bgFx: "synth", intro: "zoom", trail: "rainbow", palette: "custom", pal1: "#ff71ce", pal2: "#01cdfe", pal3: "#b967ff" } },
+  gold: { name: "Gold Rush", bg: "radial-gradient(circle at 50% 0,#3a2a00,#0d0a00 70%)", text: "#fff3c4", btn: "rgba(255,215,0,.1)", btnText: "#ffd700", outline: true,
+    extras: { font: "serif", shape: "soft", nameFont: "cinzel", nameFx: "chrome", avFx: "glow", card: "outline", cardOp: 40, btnStyle: "default", btnHover: "glow", bgFx: "vignette", frame: "gold", ring: "crown", fx: "coins", fxDensity: "light", intro: "fade", trail: "money", cursor: "💎", palette: "custom", pal1: "#ffd700", pal2: "#fff3b0", pal3: "#c9a227" } },
+  inferno: { name: "Inferno", bg: "radial-gradient(circle at 50% 115%,#ff4800,#2a0000 60%,#0a0000)", text: "#ffe0cc", btn: "rgba(255,72,0,.16)", btnText: "#ffd0b0", outline: true,
+    extras: { font: "grotesk", shape: "soft", nameFont: "bangers", nameFx: "fire", avFx: "pulse", card: "glass", btnStyle: "glowpulse", btnHover: "shake", bgFx: "grain", fx: "embers", frame: "flames", ring: "fire", intro: "drop", trail: "fire", cursor: "🔥", fxColor: "#ff4800" } },
+  frost: { name: "Frost", bg: "linear-gradient(180deg,#0b1d33,#1e3a5f)", text: "#e0f2fe", btn: "rgba(224,242,254,.1)", btnText: "#e0f2fe", outline: true,
+    extras: { font: "inter", shape: "round", nameFont: "comfortaa", nameFx: "shimmer", avFx: "breathe", card: "glass", btnStyle: "glass", btnHover: "lift", bgFx: "aurora", fx: "snow", frame: "ice", ring: "snow", intro: "blur", trail: "snow", palette: "custom", pal1: "#7dd3fc", pal2: "#e0f2fe", pal3: "#6366f1" } },
+  galaxy: { name: "Galaxy", bg: "radial-gradient(circle at 30% 20%,#3b1d6e,#0b0620 60%,#000)", text: "#ffffff", btn: "rgba(255,255,255,.08)", btnText: "#ffffff", outline: true,
+    extras: { font: "grotesk", shape: "round", nameFont: "orbitron", nameFx: "holo", avFx: "spin", card: "glass", btnStyle: "glass", btnHover: "glow", bgFx: "hyper", frame: "space", ring: "planet", intro: "zoom", trail: "stars", cursor: "⭐", fxColor: "#a78bfa" } },
+  haunted: { name: "Haunted", bg: "radial-gradient(circle at 50% 0,#2b2140,#0b0910 65%)", text: "#e9e4ff", btn: "rgba(233,228,255,.08)", btnText: "#e9e4ff", outline: true,
+    extras: { font: "serif", shape: "soft", nameFont: "creepster", nameFx: "glow", nameC1: "#a3e635", nameC2: "#7c3aed", avFx: "wobble", card: "glass", btnStyle: "glass", btnHover: "shake", bgFx: "grain", fx: "halloween", fxDensity: "light", frame: "spooky", ring: "ghosts", intro: "blur", trail: "ghost", cursor: "👻", fxColor: "#a3e635" } }
 };
+// Everything a preset may set. Picking a preset clears these first, so nothing from the old look sticks around.
+// (Your photos, banner, background image, enter screen, view counter and profile details are kept.)
+export const PRESET_RESET = ["font", "shape", "fx", "fxDensity", "fxEmoji", "frame", "frameEmoji", "ring", "ringEmoji", "btnFx", "fxColor",
+  "nameFont", "nameFx", "nameC1", "nameC2", "bioFx", "avShape", "avSize", "avFx", "card", "cardOp", "tilt", "btnStyle", "btnHover", "brandIcons", "align",
+  "bg2", "bgAngle", "bgFx", "cursor", "cursorEmoji", "trail", "intro", "tabFx", "palette", "pal1", "pal2", "pal3", "palTint"];
 
 export const DEFAULT_THEME = { preset: "midnight", font: "inter", shape: "soft", custom: null };
 

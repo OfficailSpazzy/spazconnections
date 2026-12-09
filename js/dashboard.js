@@ -2,8 +2,8 @@ import { ADMIN_ID, loadModeration } from "/js/mod.js?v=33";
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
-  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS
-} from "/js/lh.js?v=33";
+  PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
+} from "/js/lh.js?v=34";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
@@ -404,8 +404,11 @@ panel.addEventListener("click", (e) => {
     renderPanel();
   } else if (b.dataset.preset) {
     const pr = PRESETS[b.dataset.preset] || {};
-    draft.theme = Object.assign({}, draft.theme, { preset: b.dataset.preset, custom: null }, pr.extras || {});
-    if (pr.extras) toast(pr.name + " theme: effects turned on too. Change them in Effects.");
+    const t = Object.assign({}, draft.theme);
+    for (const k of PRESET_RESET) delete t[k];
+    draft.theme = Object.assign(t, { preset: b.dataset.preset, custom: null }, pr.extras || {});
+    if (draft.theme.nameFont) loadNameFonts();
+    toast(pr.name + " applied: colors, fonts, name, card, buttons and effects. Tweak anything in Style and Effects.");
     renderPanel();
   } else if (b.dataset.font) {
     draft.theme.font = b.dataset.font;

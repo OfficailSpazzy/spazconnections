@@ -5,6 +5,7 @@ export const UPDATES = [
   {
     id: "2026-12-09-2", date: "December 9, 2026", title: "Way more ways to style your page",
     items: [
+      ["🧩", "Full-look themes", "Every theme in Style is now a complete design (fonts, name style, card, buttons, background animation and effects), plus 7 new ones: Cyber, Vaporwave, Gold Rush, Inferno, Frost, Galaxy and Haunted."],
       ["🎨", "Effect colors", "Keep each effect's own colors, or pick Custom colors and recolor everything, animations included. 12 quick palettes, plus an option to tint emoji to match."],
       ["🔤", "Name fonts and styles", "21 fonts just for your name, plus gradient, chrome, rainbow, glitch, wave, fire, neon and more."],
       ["💬", "Status, badges and pronouns", "Add a status with an emoji, pronouns, your location and up to 8 badges (Settings ⚙)."],
