@@ -1,31 +1,48 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess, checkout } from "/js/shopdata.js?v=5";
+import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=6";
+import { ADMIN_ID } from "/js/mod.js?v=33";
+import { api } from "/js/server.js?v=2";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
-let items = [], cat = "All";
+let items = [], cat = "All", isAdmin = false, editMode = false;
+const forSale = (p) => p.buyable !== undefined ? p.buyable : !p.soldOut && !!(p.buyUrl || p.shopifyVariantId);
 
 function img(p, cls) {
   const u = p.image && safeUrl(p.image);
   return u ? '<img src="' + esc(u) + '" alt="' + esc(p.name) + '" loading="lazy">' : '<span class="ph">' + esc((p.name || "?").charAt(0).toUpperCase()) + "</span>";
 }
 function badge(p) {
+  if (isAdmin && editMode && p.hidden) return '<span class="badge out">Hidden</span>';
   if (p.soldOut) return '<span class="badge out">Sold out</span>';
-  if (!p.buyable) return '<span class="badge">Coming soon</span>';
+  if (!forSale(p)) return '<span class="badge">Coming soon</span>';
   return "";
+}
+function card(p, tag) {
+  tag = tag || "button";
+  return "<" + tag + (tag === "button" ? ' type="button"' : "") + ' class="prod' + (p.hidden && editMode ? " is-hidden" : "") + '" data-id="' + esc(p._id || "") + '"><div class="img">' + img(p) + badge(p) + '</div><div class="body">'
+    + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + money(p.price) + "</span></div></" + tag + ">";
 }
 
 function render() {
   const cats = ["All", ...new Set(items.map((p) => p.category).filter(Boolean))];
   chips.hidden = cats.length < 3;
   chips.innerHTML = cats.map((c) => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + "</button>").join("");
-  const list = items.filter((p) => cat === "All" || p.category === cat);
-  grid.innerHTML = list.length
-    ? '<div class="grid">' + list.map((p) => '<button type="button" class="prod" data-id="' + esc(p._id) + '"><div class="img">' + img(p) + badge(p) + '</div><div class="body">'
-      + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name) + '</span><span class="pr">' + money(p.price) + "</span></div></button>").join("") + "</div>"
+  const list = items.filter((p) => (cat === "All" || p.category === cat) && (editMode || !p.hidden));
+  const add = editMode ? '<button type="button" class="prod add" data-add="1" aria-label="Add item"><span class="plus" aria-hidden="true">+</span><span class="addtx">Add item</span></button>' : "";
+  grid.innerHTML = list.length || add
+    ? '<div class="grid">' + list.map((p) => card(p)).join("") + add + "</div>"
     : '<div class="empty"><h2>Opening soon</h2><p>Nothing here yet. Check back later.</p></div>';
+  renderBar();
+}
+function renderBar() {
+  const bar = document.getElementById("adminBar");
+  if (!isAdmin) { bar.hidden = true; return; }
+  bar.hidden = false;
+  bar.innerHTML = '<div class="seg"><button type="button" data-mode="edit" aria-selected="' + editMode + '">Edit shop</button><button type="button" data-mode="view" aria-selected="' + !editMode + '">Customer view</button></div>'
+    + '<span class="hint">' + (editMode ? "Tap an item to change it, or the + to add one. Only you see this." : "This is what approved members see.") + "</span>";
 }
 
 function openProduct(p) {
@@ -56,8 +73,111 @@ function openProduct(p) {
 
 grid.addEventListener("click", (e) => {
   const b = e.target.closest(".prod");
-  if (b) openProduct(items.find((p) => p._id === b.dataset.id));
+  if (!b) return;
+  if (b.dataset.add) return openEditor(null);
+  const p = items.find((x) => x._id === b.dataset.id);
+  if (editMode) openEditor(p); else openProduct(p);
 });
+document.getElementById("adminBar").addEventListener("click", (e) => {
+  const b = e.target.closest("[data-mode]");
+  if (b) { editMode = b.dataset.mode === "edit"; render(); }
+});
+
+// ---- Admin: edit right on the shop page
+function openEditor(orig) {
+  const isNew = !orig;
+  const d = Object.assign({ name: "", price: "", category: "", description: "", buyUrl: "", shopifyVariantId: "", soldOut: false, hidden: false, image: "", imageRef: "" }, orig || {});
+  if (isNew) d.sort = items.length ? Math.max(...items.map((x) => +x.sort || 0)) + 1 : 0;
+  const start = JSON.stringify(d);
+  const cats = [...new Set(items.map((x) => x.category).filter(Boolean))];
+  const m = document.createElement("div");
+  m.className = "modal";
+  m.innerHTML = '<div class="sheet editor" role="dialog" aria-label="' + (isNew ? "Add item" : "Edit item") + '"><button class="x" type="button" aria-label="Close">✕</button>'
+    + '<div class="ed-left"><p class="ed-label">Preview</p><div class="ed-card"></div>'
+    + '<label class="btn sm ghost ed-photo" for="eImg">Upload photo</label><input id="eImg" type="file" accept="image/*" hidden>'
+    + '<button type="button" class="linkbtn" data-ed="noimg">Remove photo</button><p class="ed-status" aria-live="polite"></p>'
+    + (isNew ? "" : '<div class="ed-move"><button type="button" class="btn sm ghost" data-ed="left">← Move earlier</button><button type="button" class="btn sm ghost" data-ed="right">Move later →</button></div>')
+    + '</div><form class="ed-form" novalidate><h2>' + (isNew ? "New item" : "Edit item") + "</h2>"
+    + '<div class="field"><label for="eName">Name</label><input class="inp" id="eName" maxlength="80" required placeholder="e.g. Spaz Hoodie"></div>'
+    + '<div class="row2"><div class="field"><label for="ePrice">Price ($)</label><input class="inp" id="ePrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0 = Free"></div>'
+    + '<div class="field"><label for="eCat">Category</label><input class="inp" id="eCat" maxlength="30" list="eCats" placeholder="e.g. Merch"><datalist id="eCats">' + cats.map((c) => '<option value="' + esc(c) + '">').join("") + "</datalist></div></div>"
+    + '<div class="field"><label for="eDesc">Description</label><textarea class="inp" id="eDesc" maxlength="1000" placeholder="Sizes, materials, what\'s included…"></textarea></div>'
+    + '<details class="ed-more"' + (d.buyUrl || d.shopifyVariantId ? " open" : "") + '><summary>Checkout</summary>'
+    + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
+    + '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div></details>'
+    + '<div class="toggles"><label>Sold out<input type="checkbox" id="eSold"></label><label>Hide from shop<input type="checkbox" id="eHide"></label></div>'
+    + '<p class="ed-err" aria-live="polite"></p>'
+    + '<div class="ed-actions"><button type="submit" class="btn">' + (isNew ? "Add to shop" : "Save changes") + '</button><button type="button" class="btn ghost" data-ed="cancel">Cancel</button>'
+    + (isNew ? "" : '<button type="button" class="btn warn" data-ed="delete">Delete</button>') + "</div></form></div>";
+  document.body.appendChild(m);
+  const $e = (id) => m.querySelector("#" + id);
+  const f = { name: "eName", price: "ePrice", category: "eCat", description: "eDesc", buyUrl: "eBuy", shopifyVariantId: "eShop" };
+  for (const [k, id] of Object.entries(f)) $e(id).value = d[k] ?? "";
+  $e("eSold").checked = !!d.soldOut; $e("eHide").checked = !!d.hidden;
+  const read = () => { for (const [k, id] of Object.entries(f)) d[k] = $e(id).value.trim(); d.soldOut = $e("eSold").checked; d.hidden = $e("eHide").checked; };
+  const preview = () => {
+    read();
+    m.querySelector(".ed-card").innerHTML = card(d, "div");
+    m.querySelector(".ed-photo").textContent = d.image ? "Change photo" : "Upload photo";
+    m.querySelector('[data-ed="noimg"]').hidden = !d.image;
+  };
+  preview();
+  m.querySelector(".ed-form").addEventListener("input", preview);
+  const status = m.querySelector(".ed-status"), err = m.querySelector(".ed-err");
+  const close = (force) => {
+    read();
+    if (!force && JSON.stringify(d) !== start && !confirm("Discard your changes?")) return;
+    m.remove(); document.removeEventListener("keydown", onKey);
+  };
+  const onKey = (e) => { if (e.key === "Escape") close(); };
+  document.addEventListener("keydown", onKey);
+  $e("eImg").addEventListener("change", async (e) => {
+    const file = e.target.files[0];
+    if (!file) return;
+    status.textContent = "Uploading photo…";
+    try { const up = await uploadProductImage(file); d.imageRef = up.ref; d.image = up.url; status.textContent = ""; preview(); }
+    catch (x) { status.textContent = "Upload failed: " + ((x && x.message) || "error"); }
+    e.target.value = "";
+  });
+  m.addEventListener("click", async (e) => {
+    if (e.target === m || e.target.closest(".x")) return close();
+    const b = e.target.closest("[data-ed]");
+    if (!b) return;
+    const a = b.dataset.ed;
+    if (a === "cancel") return close();
+    if (a === "noimg") { d.image = ""; d.imageRef = ""; return preview(); }
+    if (a === "left" || a === "right") {
+      const i = items.findIndex((x) => x._id === d._id), j = a === "left" ? i - 1 : i + 1;
+      if (i < 0 || j < 0 || j >= items.length) return;
+      [items[i], items[j]] = [items[j], items[i]];
+      items.forEach((x, k) => { x.sort = k; });
+      render();
+      try { await api("/admin/products/order", { method: "POST", body: { ids: items.map((x) => x._id) }, auth: true }); status.textContent = "Moved."; }
+      catch { status.textContent = "Couldn't save the new order."; }
+      return;
+    }
+    if (a === "delete") {
+      if (!confirm("Delete " + (d.name || "this item") + " from the shop? This can't be undone.")) return;
+      b.disabled = true;
+      try { await deleteProduct(d._id); items = items.filter((x) => x._id !== d._id); render(); close(true); }
+      catch (x) { err.textContent = "Couldn't delete: " + ((x && x.message) || "error"); b.disabled = false; }
+    }
+  });
+  m.querySelector(".ed-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    read();
+    if (!d.name) { err.textContent = "Give it a name first."; $e("eName").focus(); return; }
+    if (d.buyUrl && !/^https:\/\//i.test(d.buyUrl)) { err.textContent = "The checkout link must start with https://"; $e("eBuy").focus(); return; }
+    const btn = m.querySelector('.ed-form [type="submit"]');
+    btn.disabled = true; err.textContent = "";
+    try {
+      const saved = await saveProduct(Object.assign({}, d, { imageRef: d.imageRef || "" }));
+      const i = items.findIndex((x) => x._id === saved._id);
+      if (i >= 0) items[i] = saved; else items.push(saved);
+      render(); close(true);
+    } catch (x) { err.textContent = "Couldn't save: " + ((x && x.message) || "error"); btn.disabled = false; }
+  });
+}
 chips.addEventListener("click", (e) => {
   const b = e.target.closest(".chip");
   if (b) { cat = b.dataset.c; render(); }
@@ -101,7 +221,9 @@ async function boot(s) {
   try {
     const [status, prof] = await Promise.all([accessStatus(s.member.id), profileByOwner(s.member.id).catch(() => null)]);
     if (status !== "approved") { showGate(status, (prof && prof.username) || s.member.nickname || ""); return; }
-    items = await loadProducts();
+    isAdmin = s.member.id === ADMIN_ID;
+    editMode = isAdmin;
+    items = isAdmin ? (await api("/admin/products", { auth: true })).items : await loadProducts();
     render();
   } catch {
     grid.innerHTML = '<div class="empty"><h2>Couldn\'t load the shop</h2><p>Check your connection and refresh.</p></div>';

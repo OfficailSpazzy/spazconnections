@@ -58,6 +58,43 @@
 .apply .opt{font-weight:400;color:var(--mute)}
 .apply textarea{height:auto;min-height:96px;padding:11px 14px;font:inherit;resize:vertical}
 .apply .msg{font-size:13px;color:var(--err);min-height:1em}
+.admin-bar{display:flex;align-items:center;gap:14px;flex-wrap:wrap;margin-bottom:18px;padding:10px 12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.admin-bar .seg{width:auto;max-width:280px}.admin-bar .hint{font-size:13px;color:var(--mute)}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--line2);border-radius:12px;padding:3px}
+.seg button{height:34px;padding:0 14px;border:0;border-radius:9px;background:transparent;font:600 13px Inter,sans-serif;color:var(--mute);cursor:pointer;white-space:nowrap}
+.seg button[aria-selected="true"]{background:var(--surface);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+.prod.add{border:2px dashed var(--line);background:transparent;display:flex;flex-direction:column;justify-content:center;align-items:center;grid-template-rows:none;gap:10px;min-height:100%;aspect-ratio:auto;color:var(--mute);transition:border-color .15s,color .15s,background .15s}
+.prod.add:hover{border-color:var(--hi);color:var(--hi);background:var(--hi-soft);transform:none}
+.prod.add .plus{width:56px;height:56px;border-radius:16px;display:grid;place-items:center;font-size:34px;font-weight:300;line-height:1;background:var(--surface);border:1px solid var(--line)}
+.prod.add .addtx{font-weight:600;font-size:14px}
+.grid>.prod.add{min-height:240px}
+.prod.is-hidden{opacity:.55}
+.sheet.editor{max-width:860px;grid-template-columns:260px 1fr}
+.ed-left{padding:24px;background:var(--bg);display:grid;gap:10px;align-content:start;justify-items:stretch}
+.ed-label{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.ed-card .prod{width:100%;cursor:default;pointer-events:none}
+.ed-photo{justify-self:start}
+.linkbtn{background:none;border:0;padding:0;font:500 13px Inter,sans-serif;color:var(--mute);text-decoration:underline;cursor:pointer;justify-self:start}
+.ed-status{font-size:13px;color:var(--mute);min-height:1em}
+.ed-move{display:flex;gap:6px;flex-wrap:wrap}
+.ed-form{padding:28px;display:grid;gap:14px;align-content:start}
+.ed-form h2{font-size:22px;letter-spacing:-.02em}
+.ed-form .field{display:grid;gap:6px}
+.ed-form label{font-size:13px;font-weight:600;color:var(--ink2)}
+.ed-form textarea{height:auto;min-height:90px;padding:11px 14px;font:inherit;resize:vertical}
+.ed-form .hint{font-size:12px;color:var(--mute)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.ed-more{border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 14px}
+.ed-more summary{font-weight:600;font-size:14px;cursor:pointer}
+.ed-more[open]{display:grid;gap:12px}
+.toggles{border:1px solid var(--line);border-radius:var(--r-sm)}
+.toggles label{display:flex;justify-content:space-between;align-items:center;padding:11px 14px;font-size:14px;font-weight:500;cursor:pointer}
+.toggles label+label{border-top:1px solid var(--line)}
+.toggles input{width:17px;height:17px;accent-color:var(--hi)}
+.ed-err{font-size:13px;color:var(--err);min-height:1em}
+.ed-actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn.warn{background:transparent;color:var(--err);box-shadow:inset 0 0 0 1px var(--line)}
+@media (max-width:640px){.sheet.editor{grid-template-columns:1fr}.ed-left{grid-template-columns:120px 1fr;align-items:start;padding:16px}.ed-left .ed-label{grid-column:1/-1}.ed-card{grid-row:span 4}.ed-form{padding:18px}.grid>.prod.add{min-height:200px}}
 [hidden]{display:none!important}
 @media (max-width:640px){.grid,.skel-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.prod .body{padding:10px 12px 12px}.prod .nm{font-size:14px}.sheet{grid-template-columns:1fr}.head h1{font-size:26px}}
 </style>
@@ -69,6 +106,7 @@
 </header>
 <main class="wrap">
   <div class="head"><div><h1>Shop</h1><p>Members only.</p></div></div>
+  <div class="admin-bar" id="adminBar" hidden></div>
   <div class="chips" id="chips" hidden></div>
   <div id="grid"><div class="skel-grid"><i></i><i></i><i></i><i></i></div></div>
 </main>

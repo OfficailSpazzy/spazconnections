@@ -255,6 +255,19 @@ async function route(req, env, url) {
       ]);
       return { profiles, mod: modShape(mod), reports, checkouts, products: await Promise.all(products.map((x) => adminProduct(env, base, x))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
     }
+    if (p === "/admin/products" && m === "GET") {
+      const products = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
+      return { items: await Promise.all(products.map((x) => adminProduct(env, base, x))) };
+    }
+    if (p === "/admin/products/order" && m === "POST") {
+      const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 500) : [];
+      const all = await query(env, "Products", {});
+      for (const x of all) {
+        const i = ids.indexOf(x._id);
+        if (i >= 0 && x.sort !== i) await update(env, "Products", x._id, Object.assign({}, x, { sort: i }));
+      }
+      return { ok: true };
+    }
     if (p === "/admin/moderation" && m === "POST") {
       const target = String(body.target || "");
       if (!/^(site|u:[a-z0-9._-]{1,40}|a:[\w-]{8,64})$/.test(target)) throw new HttpError(400, "Bad target.");
