@@ -1,7 +1,7 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=7";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=8";
 import { uploadImage } from "/js/upload.js?v=13";
 import { API_BASE, api } from "/js/server.js?v=2";
 import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=33";

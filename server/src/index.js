@@ -147,17 +147,38 @@ async function mediaList(env, base, v) {
   return Promise.all(refsOf(v).map(async (r) => ({ url: await signedImage(env, base, r), type: mediaOf(r) })));
 }
 const mediaOf = (ref) => /^kv:vid_/.test(String(ref || "")) || /\.(mp4|webm|mov|m4v)(\?|$)/i.test(String(ref || "")) ? "video" : "image";
+// Options (colors, sizes…): each has a name and its own price; links stay on the server.
+function variantsOf(x) {
+  let a = [];
+  try { a = JSON.parse(x.variants || "[]"); } catch {}
+  return Array.isArray(a) ? a.filter((v) => v && v.id && v.name) : [];
+}
+function cleanVariants(list) {
+  return (Array.isArray(list) ? list : []).slice(0, 40).map((v) => ({
+    id: /^[\w-]{4,40}$/.test(String(v.id || "")) ? String(v.id) : crypto.randomUUID().slice(0, 8),
+    name: String(v.name || "").trim().slice(0, 40),
+    price: v.price === "" || v.price === null || v.price === undefined || isNaN(+v.price) ? null : Math.max(0, Math.round(+v.price * 100) / 100),
+    soldOut: !!v.soldOut,
+    media: Number.isInteger(+v.media) && +v.media >= 0 && +v.media < 10 && v.media !== "" && v.media !== null ? +v.media : null,
+    buyUrl: /^https:\/\//i.test(String(v.buyUrl || "")) ? String(v.buyUrl) : "",
+    shopifyVariantId: String(v.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80)
+  })).filter((v) => v.name);
+}
+const canBuy = (x, v) => !!((v && (v.buyUrl || v.shopifyVariantId)) || x.buyUrl || x.shopifyVariantId);
 // What an approved member sees: no checkout links, no Shopify IDs, short-lived image link.
 async function memberProduct(env, base, x) {
+  const vs = variantsOf(x);
+  const options = vs.map((v) => ({ id: v.id, name: v.name, price: v.price === null ? x.price : v.price, soldOut: !!(x.soldOut || v.soldOut), media: v.media, buyable: !x.soldOut && !v.soldOut && canBuy(x, v) }));
+  const allOut = !!x.soldOut || (options.length > 0 && options.every((o) => o.soldOut));
   return {
     _id: x._id, name: x.name, price: x.price, description: x.description, category: x.category,
-    soldOut: !!x.soldOut, buyable: !x.soldOut && !!(x.buyUrl || x.shopifyVariantId),
-    gallery: await mediaList(env, base, x.image)
+    soldOut: allOut, buyable: options.length ? options.some((o) => o.buyable) : !x.soldOut && canBuy(x),
+    options, gallery: await mediaList(env, base, x.image)
   };
 }
 // What the admin sees: everything, plus a viewable image link.
 async function adminProduct(env, base, x) {
-  return Object.assign({}, x, { mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
+  return Object.assign({}, x, { variants: variantsOf(x), mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
 }
 async function shopifyCheckout(env, variantId) {
   const gid = String(variantId).startsWith("gid://") ? variantId : "gid://shopify/ProductVariant/" + variantId;
@@ -258,11 +279,19 @@ async function route(req, env, url) {
     const x = (await query(env, "Products", { _id: id }, { one: true }))[0];
     if (!x || (x.hidden && me.id !== env.ADMIN_ID)) throw new HttpError(404, "That item isn't available.");
     if (x.soldOut) throw new HttpError(409, "Sold out.");
+    const vs = variantsOf(x);
+    let v = null;
+    if (vs.length) {
+      v = vs.find((o) => o.id === String(body.variantId || ""));
+      if (!v) throw new HttpError(400, "Pick an option first.");
+      if (v.soldOut) throw new HttpError(409, v.name + " is sold out.");
+    }
+    const shopId = (v && v.shopifyVariantId) || x.shopifyVariantId, link = (v && v.buyUrl) || x.buyUrl;
     let url = "", kind = "";
-    if (x.shopifyVariantId && env.SHOPIFY_DOMAIN && env.SHOPIFY_STOREFRONT_TOKEN) { url = await shopifyCheckout(env, x.shopifyVariantId); kind = "shopify"; }
-    else if (x.buyUrl) { url = x.buyUrl; kind = "link"; }
+    if (shopId && env.SHOPIFY_DOMAIN && env.SHOPIFY_STOREFRONT_TOKEN) { url = await shopifyCheckout(env, shopId); kind = "shopify"; }
+    else if (link) { url = link; kind = "link"; }
     else throw new HttpError(409, "This item isn't for sale yet.");
-    await insert(env, "Checkouts", { member: me.id, username: await usernameOf(env, me.id), productId: x._id, productName: x.name, kind }).catch(() => {});
+    await insert(env, "Checkouts", { member: me.id, username: await usernameOf(env, me.id), productId: x._id, productName: x.name + (v ? " (" + v.name + ")" : ""), kind }).catch(() => {});
     return { url };
   }
 
@@ -303,7 +332,8 @@ async function route(req, env, url) {
         name: String(x.name || "").slice(0, 80), price: Math.max(0, Math.round((+x.price || 0) * 100) / 100),
         description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: String(x.category || "").slice(0, 30),
         buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
-        soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0
+        soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0,
+        variants: JSON.stringify(cleanVariants(x.variants))
       };
       const refs = (Array.isArray(x.mediaRefs) ? x.mediaRefs : refsOf(x.imageRef !== undefined ? x.imageRef : x.image))
         .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);

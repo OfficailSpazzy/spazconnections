@@ -67,8 +67,8 @@ export async function setAccess(memberId, username, status, existingRow) {
 
 // ---- Locked-down shop (server only)
 // Tap "Buy": the server checks you're approved, logs it, and hands back a checkout address.
-export async function checkout(productId) {
-  return (await api("/shop/checkout", { method: "POST", body: { productId }, auth: true })).url;
+export async function checkout(productId, variantId) {
+  return (await api("/shop/checkout", { method: "POST", body: { productId, variantId }, auth: true })).url;
 }
 
 // Shrink a picture in the browser (GIFs are kept as they are), then store it privately on the server.

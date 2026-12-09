@@ -1,14 +1,30 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=7";
+import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=8";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
 let items = [], cat = "All", isAdmin = false, editMode = false;
-const forSale = (p) => p.buyable !== undefined ? p.buyable : !p.soldOut && !!(p.buyUrl || p.shopifyVariantId);
+// Options (colors, sizes…). Members get them ready-made from the server; the admin builds them from the saved list.
+function optionsOf(p) {
+  if (Array.isArray(p.options)) return p.options;
+  return (Array.isArray(p.variants) ? p.variants : []).filter((v) => v && v.name).map((v) => ({
+    id: v.id, name: v.name, price: v.price === null || v.price === "" || v.price === undefined ? +p.price || 0 : +v.price,
+    soldOut: !!(p.soldOut || v.soldOut), media: v.media === "" || v.media === null || v.media === undefined ? null : +v.media,
+    buyable: !p.soldOut && !v.soldOut && !!(v.buyUrl || v.shopifyVariantId || p.buyUrl || p.shopifyVariantId)
+  }));
+}
+const allSoldOut = (p) => { const o = optionsOf(p); return !!p.soldOut || (o.length > 0 && o.every((x) => x.soldOut)); };
+const forSale = (p) => { const o = optionsOf(p); if (o.length) return o.some((x) => x.buyable); return p.buyable !== undefined ? p.buyable : !p.soldOut && !!(p.buyUrl || p.shopifyVariantId); };
+function priceLabel(p) {
+  const prices = optionsOf(p).map((o) => +o.price || 0);
+  if (!prices.length) return money(p.price);
+  const lo = Math.min(...prices), hi = Math.max(...prices);
+  return lo === hi ? money(lo) : "From " + money(lo);
+}
 
 const galleryOf = (p) => (Array.isArray(p.gallery) ? p.gallery : p.image ? [{ url: p.image, type: p.media || "image" }] : []).filter((g) => g && safeUrl(g.url));
 function mediaHtml(g, alt, opts) {
@@ -25,14 +41,14 @@ function img(p) {
 }
 function badge(p) {
   if (isAdmin && editMode && p.hidden) return '<span class="badge out">Hidden</span>';
-  if (p.soldOut) return '<span class="badge out">Sold out</span>';
+  if (allSoldOut(p)) return '<span class="badge out">Sold out</span>';
   if (!forSale(p)) return '<span class="badge">Coming soon</span>';
   return "";
 }
 function card(p, tag) {
   tag = tag || "button";
   return "<" + tag + (tag === "button" ? ' type="button"' : "") + ' class="prod' + (p.hidden && editMode ? " is-hidden" : "") + '" data-id="' + esc(p._id || "") + '"><div class="img">' + img(p) + badge(p) + '</div><div class="body">'
-    + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + money(p.price) + "</span></div></" + tag + ">";
+    + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + priceLabel(p) + "</span></div></" + tag + ">";
 }
 
 // ---- Filters: category, sort, search, in stock only (remembered on this device)
@@ -110,28 +126,41 @@ function wireGallery(root) {
   void vids;
 }
 function openProduct(p) {
-
+  const opts = optionsOf(p);
+  let pick = opts.find((o) => !o.soldOut) || opts[0] || null;
   const m = document.createElement("div");
   m.className = "modal";
   m.innerHTML = '<div class="sheet" role="dialog" aria-label="' + esc(p.name) + '"><button class="x" type="button" aria-label="Close">✕</button><div class="big">' + galleryHtml(p) + '</div><div class="info">'
-    + (p.category ? '<span class="hint">' + esc(p.category) + "</span>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr">' + money(p.price) + "</div>"
+    + (p.category ? '<span class="hint">' + esc(p.category) + "</span>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr" data-price></div>'
+    + (opts.length ? '<div class="opts-pick" role="radiogroup" aria-label="Options">' + opts.map((o) => '<button type="button" class="opt-chip" role="radio" data-opt="' + esc(o.id) + '"' + (o.soldOut ? ' data-out="1"' : "") + ">" + esc(o.name) + "</button>").join("") + "</div>" : "")
     + (p.description ? '<p class="desc">' + esc(p.description) + "</p>" : "")
-    + (p.soldOut ? '<button class="btn" disabled>Sold out</button>'
-      : forSale(p) ? '<button class="btn" type="button" data-buy="' + esc(p._id) + '">Buy now</button><p class="note" data-buymsg></p>'
-      : '<button class="btn" disabled>Coming soon</button><p class="note">This item isn\'t for sale yet.</p>')
-    + "</div></div>";
+    + '<div data-buyarea></div></div></div>';
   document.body.appendChild(m);
   wireGallery(m);
+  const show = () => {
+    m.querySelector("[data-price]").textContent = pick ? money(pick.price) : money(p.price);
+    m.querySelectorAll("[data-opt]").forEach((c) => c.setAttribute("aria-checked", !!pick && c.dataset.opt === pick.id));
+    const out = pick ? pick.soldOut : allSoldOut(p), ok = pick ? pick.buyable : forSale(p);
+    m.querySelector("[data-buyarea]").innerHTML = out ? '<button class="btn" disabled>' + (pick ? esc(pick.name) + " is sold out" : "Sold out") + "</button>"
+      : ok ? '<button class="btn" type="button" data-buy="' + esc(p._id) + '">Buy now</button><p class="note" data-buymsg></p>'
+      : '<button class="btn" disabled>Coming soon</button><p class="note">This ' + (pick ? "option" : "item") + " isn't for sale yet.</p>";
+    // Jump the gallery to this option's photo, if it has one.
+    const sl = m.querySelector(".slides");
+    if (pick && pick.media !== null && pick.media !== undefined && sl && sl.children[pick.media]) sl.scrollTo({ left: pick.media * sl.clientWidth, behavior: "smooth" });
+  };
+  show();
   const close = () => { m.remove(); document.removeEventListener("keydown", esc_); };
   const esc_ = (e) => { if (e.key === "Escape") close(); };
   document.addEventListener("keydown", esc_);
   m.addEventListener("click", async (e) => {
     if (e.target === m || e.target.closest(".x")) return close();
+    const oc = e.target.closest("[data-opt]");
+    if (oc) { pick = opts.find((o) => o.id === oc.dataset.opt); return show(); }
     const b = e.target.closest("[data-buy]");
     if (!b) return;
     const note = m.querySelector("[data-buymsg]");
     b.disabled = true; b.textContent = "Opening checkout…";
-    try { location.href = await checkout(b.dataset.buy); }
+    try { location.href = await checkout(b.dataset.buy, pick ? pick.id : undefined); }
     catch (err) { b.disabled = false; b.textContent = "Buy now"; note.textContent = (err && err.message) || "Couldn't start checkout. Try again."; }
   });
 }
@@ -219,6 +248,8 @@ function openEditor(orig) {
     + '<details class="ed-more"' + (d.buyUrl || d.shopifyVariantId ? " open" : "") + '><summary>Checkout</summary>'
     + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
     + '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div></details>'
+    + '<div class="ed-opts"><div class="ed-opts-head"><span>Options <span class="hint">(colors, sizes…)</span></span><button type="button" class="btn sm ghost" data-v="add">+ Add option</button></div><div class="ed-vlist"></div>'
+    + '<p class="hint">Leave an option\'s price empty to use the item price. Each option can have its own photo and checkout.</p></div>'
     + '<div class="toggles"><label>Sold out<input type="checkbox" id="eSold"></label><label>Hide from shop<input type="checkbox" id="eHide"></label></div>'
     + '<p class="ed-err" aria-live="polite"></p>'
     + '<div class="ed-actions"><button type="submit" class="btn">' + (isNew ? "Add to shop" : "Save changes") + '</button><button type="button" class="btn ghost" data-ed="cancel">Cancel</button>'
@@ -228,6 +259,38 @@ function openEditor(orig) {
   const f = { name: "eName", price: "ePrice", category: "eCat", description: "eDesc", buyUrl: "eBuy", shopifyVariantId: "eShop" };
   for (const [k, id] of Object.entries(f)) $e(id).value = d[k] ?? "";
   $e("eSold").checked = !!d.soldOut; $e("eHide").checked = !!d.hidden;
+  d.variants = (Array.isArray(d.variants) ? d.variants : []).map((v) => Object.assign({}, v));
+  const vid = () => Math.random().toString(36).slice(2, 10);
+  const drawVariants = () => {
+    const box = m.querySelector(".ed-vlist");
+    box.innerHTML = d.variants.map((v, i) => '<div class="vrow" data-i="' + i + '">'
+      + '<input class="inp" data-vf="name" maxlength="40" placeholder="e.g. Black / L" value="' + esc(v.name || "") + '" aria-label="Option name">'
+      + '<input class="inp" data-vf="price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="' + esc(String(d.price || "Price")) + '" value="' + esc(v.price ?? "") + '" aria-label="Option price">'
+      + '<select class="inp" data-vf="media" aria-label="Option photo"><option value="">No photo</option>' + d.gallery.map((g, k) => '<option value="' + k + '"' + (v.media === k ? " selected" : "") + ">" + (g.type === "video" ? "Video " : "Photo ") + (k + 1) + "</option>").join("") + "</select>"
+      + '<label class="vsold"><input type="checkbox" data-vf="soldOut"' + (v.soldOut ? " checked" : "") + "> Sold out</label>"
+      + '<div class="vbtns">' + (i ? '<button type="button" data-v="up" aria-label="Move up">↑</button>' : "") + (i < d.variants.length - 1 ? '<button type="button" data-v="down" aria-label="Move down">↓</button>' : "") + '<button type="button" data-v="del" aria-label="Remove option">✕</button></div>'
+      + '<details class="vmore"' + (v.buyUrl || v.shopifyVariantId ? " open" : "") + '><summary>Checkout for this option</summary>'
+      + '<input class="inp" data-vf="shopifyVariantId" inputmode="numeric" placeholder="Shopify variant ID" value="' + esc(v.shopifyVariantId || "") + '">'
+      + '<input class="inp" data-vf="buyUrl" placeholder="Checkout link (https://…)" autocapitalize="none" value="' + esc(v.buyUrl || "") + '"></details></div>').join("");
+  };
+  drawVariants();
+  m.querySelector(".ed-vlist").addEventListener("input", (e) => {
+    const row = e.target.closest(".vrow"), f = e.target.dataset.vf;
+    if (!row || !f) return;
+    const v = d.variants[+row.dataset.i];
+    v[f] = f === "soldOut" ? e.target.checked : f === "media" ? (e.target.value === "" ? null : +e.target.value) : e.target.value;
+    preview();
+  });
+  m.querySelector(".ed-opts").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-v]");
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.v === "add") { d.variants.push({ id: vid(), name: "", price: "", soldOut: false, media: null }); drawVariants(); m.querySelector(".vrow:last-child [data-vf=name]").focus(); return preview(); }
+    const i = +b.closest(".vrow").dataset.i;
+    if (b.dataset.v === "del") d.variants.splice(i, 1);
+    else { const j = b.dataset.v === "up" ? i - 1 : i + 1; [d.variants[i], d.variants[j]] = [d.variants[j], d.variants[i]]; }
+    drawVariants(); preview();
+  });
   const read = () => { for (const [k, id] of Object.entries(f)) d[k] = $e(id).value.trim(); d.soldOut = $e("eSold").checked; d.hidden = $e("eHide").checked; };
   const preview = () => {
     read();
@@ -238,6 +301,11 @@ function openEditor(orig) {
       + (i ? '<button type="button" class="tl" data-g="left" data-i="' + i + '" aria-label="Move earlier">‹</button>' : "")
       + (i < d.gallery.length - 1 ? '<button type="button" class="tr" data-g="right" data-i="' + i + '" aria-label="Move later">›</button>' : "") + "</div>").join("")
       + (d.gallery.length < 10 ? '<label class="thumb addm" for="eImg" aria-label="Add photos or videos"><span>+</span></label>' : "");
+    m.querySelectorAll(".vrow [data-vf=media]").forEach((sel) => {
+      const v = d.variants[+sel.closest(".vrow").dataset.i];
+      if (v.media !== null && v.media >= d.gallery.length) v.media = null;
+      if (sel.options.length !== d.gallery.length + 1) sel.innerHTML = '<option value="">No photo</option>' + d.gallery.map((g, k) => '<option value="' + k + '"' + (v.media === k ? " selected" : "") + ">" + (g.type === "video" ? "Video " : "Photo ") + (k + 1) + "</option>").join("");
+    });
   };
   preview();
   m.querySelector(".ed-form").addEventListener("input", preview);
@@ -298,6 +366,9 @@ function openEditor(orig) {
     read();
     if (!d.name) { err.textContent = "Give it a name first."; $e("eName").focus(); return; }
     if (d.buyUrl && !/^https:\/\//i.test(d.buyUrl)) { err.textContent = "The checkout link must start with https://"; $e("eBuy").focus(); return; }
+    d.variants = d.variants.filter((v) => String(v.name || "").trim());
+    const badV = d.variants.find((v) => v.buyUrl && !/^https:\/\//i.test(v.buyUrl));
+    if (badV) { err.textContent = "The checkout link for " + badV.name + " must start with https://"; return; }
     const btn = m.querySelector('.ed-form [type="submit"]');
     btn.disabled = true; err.textContent = "";
     try {
