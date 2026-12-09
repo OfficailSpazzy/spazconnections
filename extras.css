@@ -198,9 +198,13 @@
 .lh .bg-synth .sun{position:absolute;left:50%;top:28%;width:220px;height:220px;margin-left:-110px;border-radius:50%;background:linear-gradient(#ffd23f,#ff3d77);-webkit-mask:repeating-linear-gradient(#000 0 14px,transparent 14px 18px);mask:repeating-linear-gradient(to bottom,#000 0 60%,transparent 60% 64%,#000 64% 72%,transparent 72% 77%,#000 77% 84%,transparent 84% 90%,#000 90%);filter:drop-shadow(0 0 30px #ff3d77)}
 .lh .bg-synth .floor{position:absolute;left:-50%;right:-50%;bottom:0;height:45%;background-image:linear-gradient(#ff3dd8 2px,transparent 2px),linear-gradient(90deg,#ff3dd8 2px,transparent 2px);background-size:60px 40px;transform:perspective(300px) rotateX(60deg);transform-origin:bottom;animation:synth 1.2s linear infinite;opacity:.7}
 @keyframes synth{to{background-position:0 40px}}
-.lh .bg-scan{background:repeating-linear-gradient(rgba(0,0,0,.18) 0 2px,transparent 2px 4px)}
-.lh .bg-scan::after{content:"";position:absolute;left:0;right:0;height:120px;background:linear-gradient(transparent,rgba(255,255,255,.06),transparent);animation:scan 5s linear infinite}
-@keyframes scan{from{top:-120px}to{top:100%}}
+.lh .bg-scan{background:repeating-linear-gradient(to bottom,color-mix(in srgb,var(--p-text) 9%,transparent) 0 1px,rgba(0,0,0,.35) 1px 3px,transparent 3px 4px);animation:crtflick .12s steps(2) infinite}
+.lh .bg-scan::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 55%,rgba(0,0,0,.55) 100%),linear-gradient(90deg,rgba(255,0,60,.05),transparent 30%,transparent 70%,rgba(0,140,255,.05))}
+.lh .bg-scan::after{content:"";position:absolute;left:0;right:0;height:22%;background:linear-gradient(transparent,color-mix(in srgb,var(--p-text) 14%,transparent) 50%,transparent);animation:scan 4s linear infinite}
+@keyframes crtflick{50%{opacity:.86}}
+.lh[data-pal="custom"] .bg-scan{background:repeating-linear-gradient(to bottom,color-mix(in srgb,var(--pa) 14%,transparent) 0 1px,rgba(0,0,0,.35) 1px 3px,transparent 3px 4px)}
+.lh[data-pal="custom"] .bg-scan::after{background:linear-gradient(transparent,color-mix(in srgb,var(--pa) 22%,transparent) 50%,transparent)}
+@keyframes scan{from{top:-25%}to{top:100%}}
 
 /* ---------- cursor trail ---------- */
 .trail{position:fixed;z-index:9999;pointer-events:none;transform:translate(-50%,-50%);font-style:normal;font-size:16px;line-height:1;animation:trail .9s ease-out forwards}
