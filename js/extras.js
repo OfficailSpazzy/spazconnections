@@ -344,6 +344,58 @@ function wireCursor(el, t, preview) {
   el._trailOff = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("touchmove", mv); };
 }
 
+// ---- cursor preview pad for the dashboard (phones have no mouse cursor to see)
+// The cursor and its trail glide around on their own; drag a finger in the pad to steer it.
+const ARROW = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 2l15 11-7 1.2 4.3 7.3-2.6 1.5-4.3-7.4L4 20z" fill="#fff" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>';
+export function cursorDemo(box, t) {
+  if (!box) return;
+  if (box._stop) box._stop();
+  const cur = t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : "";
+  const tr = pick(TRAILS, t.trail, "none");
+  const pal = paletteOf(t);
+  box.innerHTML = '<span class="cd-cur">' + (cur ? '<b>' + esc(cur) + "</b>" : ARROW) + '</span><span class="cd-hint">Drag your finger here</span>';
+  box.style.setProperty("--fxc", pal ? pal[0] : hex(t.fxColor, "#a78bfa"));
+  const ce = box.querySelector(".cd-cur"), hint = box.querySelector(".cd-hint");
+  const chars = tr === "cursor" ? (cur ? [cur] : ["✨"]) : tr !== "none" ? TRAILS[tr].c : null;
+  let last = 0, hue = 0, manual = 0, raf = 0, a = 0;
+  const spawn = (x, y) => {
+    if (tr === "none") return;
+    const now = performance.now();
+    if (now - last < (chars ? 45 : 16)) return;
+    last = now;
+    const s = document.createElement("i");
+    s.className = "trail in t-" + tr;
+    s.style.left = x + "px"; s.style.top = y + "px";
+    if (chars) s.textContent = chars[(Math.random() * chars.length) | 0];
+    if (tr === "rainbow") {
+      if (pal) { hue = (hue + 1) % 3; s.style.background = pal[hue]; s.style.color = pal[hue]; s.classList.add("pal"); }
+      else { hue = (hue + 18) % 360; s.style.background = "hsl(" + hue + ",95%,60%)"; }
+    }
+    if (pal && chars && t.palTint) { s.classList.add("tint"); s.style.setProperty("--tint", tintFilter(pal[0])); }
+    s.style.setProperty("--dx", ((Math.random() - 0.5) * 40).toFixed(0) + "px");
+    box.appendChild(s);
+    setTimeout(() => s.remove(), 900);
+  };
+  const place = (x, y) => { ce.style.transform = "translate(" + x + "px," + y + "px)"; spawn(x + 6, y + 6); };
+  const loop = () => {
+    if (!box.isConnected) return;
+    raf = requestAnimationFrame(loop);
+    if (performance.now() - manual < 2500) return;
+    const w = box.clientWidth, h = box.clientHeight;
+    a += noMotion() ? 0 : 0.022;
+    place(w / 2 + Math.sin(a) * (w * 0.36) - 6, h / 2 + Math.sin(a * 2) * (h * 0.3) - 6);
+  };
+  const move = (e) => {
+    const r = box.getBoundingClientRect();
+    manual = performance.now(); hint.style.opacity = "0";
+    place(e.clientX - r.left - 6, e.clientY - r.top - 6);
+  };
+  box.addEventListener("pointerdown", move);
+  box.addEventListener("pointermove", move);
+  raf = requestAnimationFrame(loop);
+  box._stop = () => { cancelAnimationFrame(raf); box.removeEventListener("pointerdown", move); box.removeEventListener("pointermove", move); };
+}
+
 // ---- only on the real public page
 export function wirePublicExtras(el, p, onEnter) {
   const t = p.theme || {};

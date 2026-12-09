@@ -283,3 +283,9 @@
 .trail.t-ghost.pal,.trail.t-rainbow.pal{box-shadow:0 0 8px currentColor}
 /* "Tint emoji to match": color-shift every emoji effect and picture frame toward your main color */
 .lh[data-tint="1"] :is(.fx,.frame,.avw .dec,.avw .decb,.bdg i,.status .se),.trail.tint{filter:var(--tint)}
+
+/* cursor preview pad (dashboard) */
+.cur-demo{position:relative;height:170px;margin-top:12px;border-radius:14px;overflow:hidden;touch-action:none;cursor:crosshair;background:radial-gradient(circle at 50% 40%,#2a2440,#0f0f17);border:1px solid var(--line,#e5e5e5)}
+.cur-demo .cd-cur{position:absolute;left:0;top:0;z-index:2;pointer-events:none;will-change:transform;filter:drop-shadow(0 2px 3px rgba(0,0,0,.5))}
+.cur-demo .cd-cur b{display:block;font-size:24px;line-height:1}
+.cur-demo .cd-hint{position:absolute;left:0;right:0;bottom:10px;text-align:center;font:600 12px Inter,system-ui,sans-serif;color:rgba(255,255,255,.55);pointer-events:none;transition:opacity .3s}

@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
-} from "/js/lh.js?v=34";
+} from "/js/lh.js?v=35";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES } from "/js/extras.js?v=3";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo } from "/js/extras.js?v=4";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -149,7 +149,7 @@ function renderPanel() {
   if (tab === "settings") panel.innerHTML = settingsHtml();
   else if (tab === "sound") panel.innerHTML = videoSection() + soundSection("music");
   else if (tab === "links") panel.innerHTML = linksHtml();
-  else if (tab === "fx") panel.innerHTML = effectsHtml();
+  else if (tab === "fx") { panel.innerHTML = effectsHtml(); cursorDemo($("curDemo"), draft.theme); }
   else if (tab === "cfg") panel.innerHTML = cfgHtml();
   else panel.innerHTML = lookHtml();
 }
@@ -911,7 +911,8 @@ function effectsExtrasHtml() {
     + '<div class="block"><p class="sec">Cursor</p><p class="sub-sec">Static</p><div class="opts">' + setBtns(CURSORS, "cursor", cur, "none") + "</div>"
     + (cur === "custom" ? '<div class="field" style="margin:12px 0 0"><label for="curEmoji">Your cursor emoji</label><input class="inp" id="curEmoji" maxlength="8" data-tset="cursorEmoji" placeholder="🦈" value="' + esc(t.cursorEmoji || "") + '"></div>' : "")
     + '<p class="sub-sec anim">Animated trail</p><div class="opts">' + setBtns(TRAILS, "trail", t.trail, "none") + "</div>"
-    + '<p class="hint" style="margin-top:8px">The trail follows your mouse, or your finger on phones.</p></div>'
+    + '<p class="sub-sec">Preview</p><div class="cur-demo" id="curDemo" aria-label="Cursor preview"></div>'
+    + '<p class="hint" style="margin-top:8px">Phones don\'t have a cursor, so this shows what visitors on a computer see. The trail also follows people\'s fingers on phones.</p></div>'
     + '<div class="block"><p class="sec">Entrance animation</p><p class="sub-sec anim">Animated</p><div class="opts">' + setBtns(INTROS, "intro", t.intro, "none") + "</div>"
     + '<button type="button" class="btn sm ghost" data-replay style="margin-top:10px">▶ Replay</button></div>'
     + '<div class="block"><p class="sec">Tab title</p><p class="sub-sec anim">Animated</p><div class="opts">' + setBtns(TAB_FX, "tabFx", t.tabFx, "none") + "</div>"
@@ -959,6 +960,7 @@ panel.addEventListener("input", (e) => {
     const k = el.dataset.tset, v = el.type === "range" ? Number(el.value) : el.value;
     draft.theme = Object.assign({}, draft.theme, { [k]: v });
     if (el.type === "range" && el.nextElementSibling && k === "bgAngle") el.nextElementSibling.textContent = v + "°";
+    if ($("curDemo") && /^(cursorEmoji|pal[123])$/.test(k)) cursorDemo($("curDemo"), draft.theme);
     touch();
   } else if (el.dataset.about) {
     const a = Object.assign({}, draft.theme.about || {}, { [el.dataset.about]: el.value });

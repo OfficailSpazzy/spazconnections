@@ -1,6 +1,6 @@
 // Header login/logout control and scroll border.
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
-import { esc } from "/js/lh.js?v=34";
+import { esc } from "/js/lh.js?v=35";
 import { hasUnseen } from "/js/news.js?v=4";
 
 const top = document.querySelector(".top");
