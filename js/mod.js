@@ -1,7 +1,7 @@
 // Moderation. Anyone can write rows to the Moderation table, but only rows written by the admin
 // account count: Wix stamps every row with its writer's member id (_owner), which can't be faked.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { esc } from "/js/lh.js?v=32";
+import { esc } from "/js/lh.js?v=33";
 import { API_BASE, api } from "/js/server.js?v=2";
 
 export const ADMIN_ID = "8b5d22e0-25d2-4b2a-855d-f5cb5f09e236";

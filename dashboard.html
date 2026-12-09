@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
 <link rel="stylesheet" href="/app.css?v=31">
-<link rel="stylesheet" href="/extras.css?v=1">
+<link rel="stylesheet" href="/extras.css?v=2">
 <style>
 .shell{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;max-width:1080px;margin:0 auto;padding:24px max(4vw,16px) 120px}
 .shell>*{min-width:0}
@@ -103,6 +103,10 @@
 .status-in{display:grid;grid-template-columns:64px 1fr;gap:8px}
 .status-in .inp:first-child{text-align:center;font-size:18px}
 .badge-opt{font-size:13px}
+.pal-block{padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.palopt{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:500 13px inherit;color:var(--ink2);cursor:pointer}
+.palopt i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
+.palopt[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
 </style>
 </head>
 <body>

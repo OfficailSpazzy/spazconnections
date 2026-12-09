@@ -219,3 +219,63 @@
   .lh [class],.lh h1 .nm,.lh h1 .ch,.lh .bgfx *,.lh .pcard,.lh .pcard::before,.lh .lk,.lh .lk::after{animation:none!important}
 }
 .lh .bg-matrix canvas{opacity:.45}
+
+/* ---------- Effect colors: "Custom" recolors every effect to your 3 colors (--pa, --pb, --pc) ---------- */
+.lh[data-pal="custom"] .fr-rainbow{background:conic-gradient(from var(--a),var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"][data-ring="rainbow"] .av{background:linear-gradient(color-mix(in srgb,var(--p-text) 14%,#222),color-mix(in srgb,var(--p-text) 14%,#222)) padding-box,conic-gradient(from var(--a),var(--pa),var(--pb),var(--pc),var(--pa)) border-box}
+.lh[data-pal="custom"] .fr-glitch::before{border-color:var(--pa)}.lh[data-pal="custom"] .fr-glitch::after{border-color:var(--pb)}
+.lh[data-pal="custom"] .fr-cyber::before{background:var(--pa)}
+.lh[data-pal="custom"] .fr-cyber .tag{color:var(--pa)}
+.lh[data-pal="custom"] .fr-matrix .col,.lh[data-pal="custom"] .fx .matrix,.lh[data-pal="custom"] .fr-terminal .cur{color:var(--pa);text-shadow:0 0 8px var(--pa)}
+.lh[data-pal="custom"] .fr-hud .xp i{background:var(--pa)}
+.lh[data-pal="custom"] .fr-marquee .e{--bulb:radial-gradient(circle,#fff 0 3px,var(--pa) 4px,color-mix(in srgb,var(--pa) 40%,transparent) 6px,transparent 8px);filter:drop-shadow(0 0 4px var(--pa))}
+.lh[data-pal="custom"] .fr-money::before,.lh[data-pal="custom"] .fr-royal::before{border-color:var(--pa);box-shadow:0 0 14px color-mix(in srgb,var(--pa) 60%,transparent)}
+.lh[data-pal="custom"] .fr-kawaii::before{border-color:var(--pa)}
+.lh[data-pal="custom"] .fr-candy::before{background:repeating-linear-gradient(45deg,var(--pa) 0 12px,var(--pb) 12px 24px);background-size:34px 34px}
+.lh[data-pal="custom"] .fr-neon,.lh[data-pal="custom"] .fr-gamer{--fxc:var(--pa)}
+.lh[data-pal="custom"] .avw .dsvg .halo{stroke:var(--pa);filter:drop-shadow(0 0 4px var(--pa))}
+.lh[data-pal="custom"] .avw .dsvg .pk{fill:var(--pb)}
+.lh[data-pal="custom"] .avw .portal{background:conic-gradient(var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"] .avw[data-deco="fire"] .av{box-shadow:0 0 0 3px var(--pa),0 0 26px var(--pb)}
+.lh[data-pal="custom"] .avw[data-deco="electric"] .av{box-shadow:0 0 0 2px var(--pa),0 0 22px var(--pb)}
+.lh[data-pal="custom"] .avw[data-deco="neon2"] .av{box-shadow:0 0 0 3px var(--pa),0 0 0 7px transparent,0 0 0 9px var(--pb),0 0 24px var(--pa),0 0 30px var(--pb)}
+.lh[data-pal="custom"] .avw .drop{background:var(--pa)}
+.lh[data-pal="custom"] .avw .badge.lvl{background:linear-gradient(90deg,var(--pa),var(--pb))}
+.lh[data-pal="custom"] .fx .twinkle,.lh[data-pal="custom"] .fx .hail{background:var(--pa);box-shadow:0 0 6px 1px var(--pa)}
+.lh[data-pal="custom"] .fx .firefly,.lh[data-pal="custom"] .fx .ember{background:var(--pa);box-shadow:0 0 10px 3px color-mix(in srgb,var(--pa) 80%,transparent)}
+.lh[data-pal="custom"] .fx .glitter{background:conic-gradient(from 45deg,#fff,var(--pa),var(--pb),var(--pc),#fff)}
+.lh[data-pal="custom"] .fx .meteor{background:linear-gradient(transparent,var(--pa));box-shadow:0 0 6px var(--pa)}
+.lh[data-pal="custom"] .fx.snow i>span{color:var(--pa);text-shadow:0 0 6px var(--pa)}
+.lh[data-pal="custom"] .fx .rain,.lh[data-pal="custom"] .fx-rain i{filter:hue-rotate(0) drop-shadow(0 0 2px var(--pa))}
+/* name, picture, card, buttons, backgrounds */
+.lh[data-pal="custom"][data-nfx="rainbow"] h1 .nm,.lh[data-pal="custom"][data-nfx="fire"] h1 .nm{background-image:linear-gradient(90deg,var(--pa),var(--pb),var(--pc),var(--pa));background-size:200% 100%;animation:nmslide 3s linear infinite;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--pa) 50%,transparent))}
+.lh[data-pal="custom"][data-nfx="holo"] h1 .nm{background-image:linear-gradient(120deg,var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"][data-nfx="chrome"] h1 .nm{background-image:linear-gradient(180deg,#fff 0%,color-mix(in srgb,var(--pa) 30%,#ddd) 45%,color-mix(in srgb,var(--pa) 70%,#333) 50%,color-mix(in srgb,var(--pb) 30%,#ccc) 60%,#fff 100%)}
+.lh[data-pal="custom"][data-nfx="glitch"] h1 .nm::before{color:var(--pa)}.lh[data-pal="custom"][data-nfx="glitch"] h1 .nm::after{color:var(--pb)}
+.lh[data-pal="custom"][data-nfx="shimmer"] h1 .nm{background-image:linear-gradient(100deg,var(--pa) 40%,#fff 50%,var(--pa) 60%)}
+.lh[data-pal="custom"][data-nfx="toon"] h1 .nm,.lh[data-pal="custom"][data-nfx="retro"] h1 .nm{color:var(--pa)}
+.lh[data-pal="custom"] h1 .nm{--n1:var(--pa);--n2:var(--pb)}
+.lh[data-pal="custom"][data-avfx="spin"] .avw::before{background:conic-gradient(var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"][data-card="rainbow"] .pcard::before{background:conic-gradient(from var(--ang,0deg),var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"][data-btnstyle="rainbow"] .lk::after{background:conic-gradient(from var(--ang,0deg),var(--pa),var(--pb),var(--pc),var(--pa))}
+.lh[data-pal="custom"][data-btnstyle="holo"] .lk{background:linear-gradient(120deg,var(--pa),var(--pb),var(--pc),var(--pa));background-size:300% 300%;color:#fff}
+.lh[data-pal="custom"][data-btnstyle="holo"] .lk .ic{background:rgba(255,255,255,.25);color:#fff}
+.lh[data-pal="custom"][data-btnstyle="brutal"] .lk{border-color:var(--pa);box-shadow:5px 5px 0 var(--pa)}
+.lh[data-pal="custom"] .bg-rainbowbg{background:linear-gradient(120deg,var(--pa),var(--pb),var(--pc),var(--pa));background-size:400% 400%}
+.lh[data-pal="custom"] .bg-shift{background:linear-gradient(130deg,var(--pa),var(--pb),var(--pc),var(--pa));background-size:400% 400%}
+.lh[data-pal="custom"] .bg-aurora i:nth-child(1){background:var(--pa)}.lh[data-pal="custom"] .bg-aurora i:nth-child(2){background:var(--pb)}.lh[data-pal="custom"] .bg-aurora i:nth-child(3){background:var(--pc)}
+.lh[data-pal="custom"] .bg-stars i{background:var(--pa);box-shadow:0 0 4px var(--pa)}
+.lh[data-pal="custom"] .bg-fireflies i{background:var(--pa);box-shadow:0 0 10px 3px color-mix(in srgb,var(--pa) 70%,transparent)}
+.lh[data-pal="custom"] .bg-bubbles i{border-color:color-mix(in srgb,var(--pa) 70%,transparent)}
+.lh[data-pal="custom"] .bg-lava i{background:radial-gradient(circle,var(--pa),var(--pb))}
+.lh[data-pal="custom"] .bg-waves i:nth-child(1){background:color-mix(in srgb,var(--pa) 35%,transparent)}.lh[data-pal="custom"] .bg-waves i:nth-child(2){background:color-mix(in srgb,var(--pb) 30%,transparent)}.lh[data-pal="custom"] .bg-waves i:nth-child(3){background:color-mix(in srgb,var(--pc) 25%,transparent)}
+.lh[data-pal="custom"] .bg-synth .sun{background:linear-gradient(var(--pc),var(--pa));filter:drop-shadow(0 0 30px var(--pa))}
+.lh[data-pal="custom"] .bg-synth .floor{background-image:linear-gradient(var(--pb) 2px,transparent 2px),linear-gradient(90deg,var(--pb) 2px,transparent 2px)}
+.lh[data-pal="custom"] .bg-dots{background-image:radial-gradient(color-mix(in srgb,var(--pa) 45%,transparent) 1.2px,transparent 1.4px)}
+.lh[data-pal="custom"] .bg-grid{background-image:linear-gradient(color-mix(in srgb,var(--pa) 22%,transparent) 1px,transparent 1px),linear-gradient(90deg,color-mix(in srgb,var(--pa) 22%,transparent) 1px,transparent 1px)}
+.lh[data-pal="custom"] .bg-stripes{background-image:repeating-linear-gradient(45deg,color-mix(in srgb,var(--pa) 16%,transparent) 0 12px,transparent 12px 24px)}
+.lh[data-pal="custom"] .bdg{border-color:color-mix(in srgb,var(--pa) 50%,transparent);background:color-mix(in srgb,var(--pa) 16%,transparent)}
+.lh[data-pal="custom"] .status{background:color-mix(in srgb,var(--pa) 18%,transparent)}
+.trail.t-ghost.pal,.trail.t-rainbow.pal{box-shadow:0 0 8px currentColor}
+/* "Tint emoji to match": color-shift every emoji effect and picture frame toward your main color */
+.lh[data-tint="1"] :is(.fx,.frame,.avw .dec,.avw .decb,.bdg i,.status .se),.trail.tint{filter:var(--tint)}

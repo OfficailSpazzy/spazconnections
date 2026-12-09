@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS
-} from "/js/lh.js?v=32";
+} from "/js/lh.js?v=33";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES } from "/js/extras.js?v=2";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES } from "/js/extras.js?v=3";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -332,7 +332,7 @@ function effectsHtml() {
   const fxOn = t.fx && t.fx !== "none";
   const dens = ["light", "normal", "heavy"].map((k) => '<button type="button" class="opt" data-fxn="' + k + '" aria-pressed="' + ((t.fxDensity || "normal") === k) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
   const hex = /^#[0-9a-f]{6}$/i.test(t.fxColor || "") ? t.fxColor : "#a78bfa";
-  return '<div class="block"><p class="sec">Banner</p><div class="av-row">'
+  return paletteHtml() + '<div class="block"><p class="sec">Banner</p><div class="av-row">'
     + (bn ? '<img class="cover-prev wide" src="' + esc(bn) + '" alt="">' : '<div class="cover-prev wide"></div>')
     + '<div class="av-actions"><label class="btn sm" for="bnFile">' + (bn ? "Replace" : "Upload photo or GIF") + '</label><input id="bnFile" type="file" accept="image/*" hidden>'
     + (bn ? '<button class="btn sm ghost" type="button" id="bnRemove">Remove</button>' : "")
@@ -345,7 +345,7 @@ function effectsHtml() {
     + '<div class="block"><p class="sec">Profile picture decoration <span class="count">' + (Object.keys(RINGS).length - 1) + ' styles</span></p>' + pickerHtml(RINGS, RING_GROUPS, t.ring, "ringSel", "rstep", "Picture decoration")
     + (t.ring === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="ringEmoji">Emoji that circle your picture</label><input class="inp" id="ringEmoji" maxlength="24" placeholder="🍕⭐" value="' + esc(t.ringEmoji || "") + '"></div>' : "") + "</div>"
     + '<div class="block"><p class="sec">Button animation</p><div class="opts">' + pick(BTNFX, "btnFx", "data-btnfx", t.btnFx) + "</div></div>"
-    + '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon/Gamer frames, ears and picture glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>'
+    + (t.palette === "custom" ? "" : '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon/Gamer frames, ears and picture glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>')
     + effectsExtrasHtml();
 }
 
@@ -880,8 +880,10 @@ function styleExtrasHtml() {
   const grad = /^#[0-9a-f]{6}$/i.test(t.bg2 || "");
   return '<div class="block"><p class="sec">Name font</p><div class="opts fontgrid">' + nfont + "</div></div>"
     + '<div class="block"><p class="sec">Name style</p>' + splitBtns(NAME_FX, "nameFx", "none")
-    + '<div class="colors" style="margin-top:12px"><label>Color 1<input type="color" data-tset="nameC1" value="' + tHex(t.nameC1, "#ff5ec4") + '"></label><label>Color 2<input type="color" data-tset="nameC2" value="' + tHex(t.nameC2, "#7c5cff") + '"></label></div>'
-    + '<p class="hint" style="margin-top:6px">Gradient, glow and neon styles (plus gradient buttons and the bio gradient) use these colors.</p></div>'
+    + (t.palette === "custom"
+      ? '<p class="hint" style="margin-top:10px">Using your custom effect colors. Change them at the top of the Effects tab.</p></div>'
+      : '<div class="colors" style="margin-top:12px"><label>Color 1<input type="color" data-tset="nameC1" value="' + tHex(t.nameC1, "#ff5ec4") + '"></label><label>Color 2<input type="color" data-tset="nameC2" value="' + tHex(t.nameC2, "#7c5cff") + '"></label></div>'
+        + '<p class="hint" style="margin-top:6px">Gradient, glow and neon styles (plus gradient buttons and the bio gradient) use these colors. To recolor everything at once, use Effect colors at the top of the Effects tab.</p></div>')
     + '<div class="block"><p class="sec">Bio style</p>' + splitBtns(BIO_FX, "bioFx", "none")
     + (t.bioFx === "rotate" ? '<p class="hint" style="margin-top:8px">Put each line of your bio on its own line. They take turns showing.</p>' : "") + "</div>"
     + '<div class="block"><p class="sec">Profile picture</p><p class="sub-sec">Shape</p><div class="opts">' + setBtns(AV_SHAPES, "avShape", t.avShape, "circle")
@@ -970,5 +972,31 @@ panel.addEventListener("change", (e) => {
   else set[k] = el.checked;
   draft.theme = Object.assign({}, draft.theme, set);
   if (k === "grad" || k === "splash") renderPanel();
+  touch();
+});
+
+// Effect colors: Default keeps each effect's own colors; Custom recolors everything (animations too).
+function paletteHtml() {
+  const t = draft.theme, custom = t.palette === "custom";
+  const c = [tHex(t.pal1, "#ff3d77"), tHex(t.pal2, "#7c5cff"), tHex(t.pal3, "#22d3ee")];
+  const presets = Object.entries(PALETTES).map(([k, [n, a, b, d]]) => '<button type="button" class="palopt" data-palpick="' + k + '" aria-pressed="' + (custom && c[0] === a && c[1] === b && c[2] === d) + '"><i style="background:linear-gradient(135deg,' + a + " 0 33%," + b + " 33% 66%," + d + ' 66%)"></i>' + esc(n) + "</button>").join("");
+  return '<div class="block pal-block"><p class="sec">Effect colors</p><div class="opts">'
+    + '<button type="button" class="opt" data-set="palette" data-val="default" aria-pressed="' + !custom + '">Default</button>'
+    + '<button type="button" class="opt" data-set="palette" data-val="custom" aria-pressed="' + custom + '">Custom colors</button></div>'
+    + (custom
+      ? '<p class="hint" style="margin-top:10px">Recolors every effect: glows, rainbows, animated backgrounds, name and button styles, cards, confetti and cursor trails.</p>'
+        + '<div class="colors" style="margin-top:12px"><label>Main<input type="color" data-tset="pal1" value="' + c[0] + '"></label><label>Second<input type="color" data-tset="pal2" value="' + c[1] + '"></label><label>Third<input type="color" data-tset="pal3" value="' + c[2] + '"></label></div>'
+        + '<p class="sub-sec">Quick picks</p><div class="opts">' + presets + "</div>"
+        + '<label class="toggle" style="margin-top:12px">Tint emoji to match (falling emoji, decorations, frames)<input type="checkbox" data-tcheck="palTint"' + (t.palTint ? " checked" : "") + "></label>"
+      : '<p class="hint" style="margin-top:10px">Every effect uses its own colors. Pick Custom colors to make everything match.</p>')
+    + "</div>";
+}
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-palpick]");
+  if (!b) return;
+  const p = PALETTES[b.dataset.palpick];
+  draft.theme = Object.assign({}, draft.theme, { palette: "custom", pal1: p[1], pal2: p[2], pal3: p[3] });
+  const y = panel.scrollTop, wy = scrollY;
+  renderPanel(); panel.scrollTop = y; scrollTo(scrollX, wy);
   touch();
 });

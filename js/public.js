@@ -1,7 +1,7 @@
 import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=33";
-import { wirePublicExtras } from "/js/extras.js?v=2";
+import { wirePublicExtras } from "/js/extras.js?v=3";
 import { api } from "/js/server.js?v=2";
-import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=32";
+import { renderPage, wireScrollFade, wireSound, wireVideo, wireMusic, pageBackground, profileByUsername, FONT_LINK, esc } from "/js/lh.js?v=33";
 
 const el = document.getElementById("page");
 const params = new URLSearchParams(location.search);

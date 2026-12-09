@@ -1,6 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { nameHtml, detailsHtml, applyExtras, CARDS } from "/js/extras.js?v=2";
+import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=3";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
@@ -603,6 +603,7 @@ const rnd = (a, b) => a + Math.random() * (b - a);
 function fxHtml(t) {
   const fx = FX[t.fx];
   if (!fx || t.fx === "none") return "";
+  const COLS = paletteOf(t) || CONFETTI;
   const chars = t.fx === "custom" ? graphemes(t.fxEmoji) : fx.chars;
   if (!fx.kind && (!chars || !chars.length)) return "";
   let n = DENSITY[t.fxDensity] || DENSITY.normal;
@@ -618,8 +619,8 @@ function fxHtml(t) {
       + ";--sw:" + (rnd(3, 6) / Math.max(1, swm * 0.6)).toFixed(1) + "s;--sx:" + (rnd(10, 40) * swm).toFixed(0) + "px;--r:" + (Math.random() < 0.5 ? -1 : 1) * Math.round(rnd(120, 360)) + "deg";
     if (fx.still) st += ";top:" + rnd(2, 96).toFixed(1) + "%";
     let inner;
-    if (fx.kind === "confetti") inner = '<span class="cf" style="background:' + CONFETTI[i % CONFETTI.length] + '"></span>';
-    else if (fx.kind === "pixel") inner = '<span class="pixel" style="background:' + CONFETTI[i % CONFETTI.length] + '"></span>';
+    if (fx.kind === "confetti") inner = '<span class="cf" style="background:' + COLS[i % COLS.length] + '"></span>';
+    else if (fx.kind === "pixel") inner = '<span class="pixel" style="background:' + COLS[i % COLS.length] + '"></span>';
     else if (fx.kind === "matrix") { let g = ""; for (let j = 0; j < 9; j++) g += glyphs[(i * 5 + j * 7) % glyphs.length]; inner = '<span class="matrix">' + g + "</span>"; }
     else if (fx.kind) inner = '<span class="' + fx.kind + '"></span>';
     else inner = "<span>" + esc(chars[i % chars.length]) + "</span>";

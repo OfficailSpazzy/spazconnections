@@ -161,7 +161,7 @@ function runCanvas(el) {
       ctx.globalAlpha = 1;
     } else if (kind === "hyper") {
       ctx.fillStyle = "rgba(0,0,0,.3)"; ctx.fillRect(0, 0, w, h);
-      ctx.fillStyle = "#fff";
+      ctx.fillStyle = el.dataset.pal ? accent : "#fff";
       for (const s of stars) {
         s.z -= 6; if (s.z < 1) { s.z = w; s.x = (Math.random() - 0.5) * w; s.y = (Math.random() - 0.5) * h; }
         const k = 128 / s.z, x = s.x * k + w / 2, y = s.y * k + h / 2, r = Math.max(0.3, (1 - s.z / w) * 2.4);
@@ -173,6 +173,29 @@ function runCanvas(el) {
   if (c._ro) c._ro.disconnect();
   c._ro = new ResizeObserver(size); c._ro.observe(c);
   raf = requestAnimationFrame(frame);
+}
+
+// ---- effect colors
+export const PALETTES = {
+  fire: ["Fire", "#ff3b00", "#ffb000", "#ff006e"], ice: ["Ice", "#7dd3fc", "#e0f2fe", "#6366f1"], toxic: ["Toxic", "#39ff14", "#d4ff00", "#00ffa3"],
+  vapor: ["Vaporwave", "#ff71ce", "#01cdfe", "#b967ff"], gold: ["Gold", "#ffd700", "#fff3b0", "#c9a227"], blood: ["Blood", "#c1121f", "#ff4d6d", "#590d22"],
+  ocean: ["Ocean", "#00b4d8", "#0077b6", "#90e0ef"], sunset: ["Sunset", "#ff7b54", "#ffb26b", "#d1495b"], mono: ["Black & white", "#ffffff", "#9ca3af", "#4b5563"],
+  candy: ["Candy", "#ff8fab", "#a2d2ff", "#fdffb6"], royal: ["Royal", "#7c3aed", "#facc15", "#c084fc"], forest: ["Forest", "#4caf50", "#a3e635", "#2d6a4f"]
+};
+export function paletteOf(t) {
+  if (!t || t.palette !== "custom") return null;
+  return [hex(t.pal1, "#ff3d77"), hex(t.pal2, "#7c5cff"), hex(t.pal3, "#22d3ee")];
+}
+// A CSS filter that shifts emoji toward a color (sepia makes them one hue, then we rotate to the target).
+export function tintFilter(h) {
+  const r = parseInt(h.slice(1, 3), 16) / 255, g = parseInt(h.slice(3, 5), 16) / 255, b = parseInt(h.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, dd = mx - mn;
+  let hue = 0;
+  if (dd) hue = mx === r ? ((g - b) / dd) % 6 : mx === g ? (b - r) / dd + 2 : (r - g) / dd + 4;
+  hue = Math.round(hue * 60 + 360) % 360;
+  const sat = dd ? dd / (1 - Math.abs(2 * l - 1)) : 0;
+  if (sat < 0.12) return "grayscale(1) brightness(" + (0.6 + l * 0.8).toFixed(2) + ")";
+  return "sepia(1) saturate(" + (2 + sat * 4).toFixed(1) + ") hue-rotate(" + (hue - 38) + "deg) brightness(" + (0.75 + l * 0.5).toFixed(2) + ")";
 }
 
 // ---- fonts
@@ -205,6 +228,15 @@ export function applyExtras(el, p, preview, baseBg) {
   d.brand = t.brandIcons ? "1" : "";
   el.style.setProperty("--n1", hex(t.nameC1, "#ff5ec4"));
   el.style.setProperty("--n2", hex(t.nameC2, "#7c5cff"));
+  // Effect colors: "default" leaves every effect its own colors; "custom" recolors everything.
+  const pal = paletteOf(t);
+  d.pal = pal ? "custom" : "";
+  d.tint = pal && t.palTint ? "1" : "";
+  if (pal) {
+    el.style.setProperty("--pa", pal[0]); el.style.setProperty("--pb", pal[1]); el.style.setProperty("--pc", pal[2]);
+    el.style.setProperty("--fxc", pal[0]); el.style.setProperty("--n1", pal[0]); el.style.setProperty("--n2", pal[1]);
+    el.style.setProperty("--tint", tintFilter(pal[0]));
+  }
   el.style.setProperty("--cardop", String(Math.max(0, Math.min(100, t.cardOp === undefined ? 60 : +t.cardOp)) / 100));
   const nf = NAME_FONTS[pick(NAME_FONTS, t.nameFont, "page")];
   el.style.setProperty("--nfont", nf.css || "inherit");
@@ -296,7 +328,12 @@ function wireCursor(el, t, preview) {
     if (preview) { const r = el.getBoundingClientRect(); x = x - r.left + el.scrollLeft; y = y - r.top + el.scrollTop; s.classList.add("in"); }
     s.style.left = x + "px"; s.style.top = y + "px";
     if (chars) s.textContent = chars[(Math.random() * chars.length) | 0];
-    if (tr === "rainbow") { hue = (hue + 18) % 360; s.style.background = "hsl(" + hue + ",95%,60%)"; }
+    const pal = paletteOf(t);
+    if (tr === "rainbow") {
+      if (pal) { hue = (hue + 1) % 3; s.style.background = pal[hue]; s.style.color = pal[hue]; s.classList.add("pal"); }
+      else { hue = (hue + 18) % 360; s.style.background = "hsl(" + hue + ",95%,60%)"; }
+    }
+    if (pal && chars && t.palTint) { s.classList.add("tint"); s.style.setProperty("--tint", tintFilter(pal[0])); }
     s.style.setProperty("--dx", ((Math.random() - 0.5) * 40).toFixed(0) + "px");
     host.appendChild(s);
     setTimeout(() => s.remove(), 900);
