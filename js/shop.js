@@ -443,9 +443,12 @@ const back = encodeURIComponent("/shop/");
 
 function showGate(state, username) {
   chips.hidden = true;
+  document.body.classList.toggle("is404", state === "out");
   if (state === "out") {
-    grid.innerHTML = gate("Invite only", "The shop is only open to approved members. Log in or make a free account to apply.",
-      '<div class="gate-btns"><a class="btn" href="/login.html?mode=up&returnTo=' + back + '">Create account</a><a class="btn ghost" href="/login.html?returnTo=' + back + '">Log in</a></div>');
+    // Logged-out visitors get a "not found" page, so the shop isn't advertised to the public.
+    document.title = "Page not found — SpazConnections";
+    grid.innerHTML = '<div class="empty gate nf"><span class="code" aria-hidden="true">404</span><h2>Page not found</h2><p>This page is private. Please make an account to apply for access, or log in if you already have one.</p>'
+      + '<div class="gate-btns"><a class="btn" href="/login.html?mode=up&returnTo=' + back + '">Create account</a><a class="btn ghost" href="/login.html?returnTo=' + back + '">Log in</a></div></div>';
   } else if (state === "pending") {
     grid.innerHTML = gate("Application sent", "Thanks" + (username ? ", @" + esc(username) : "") + ". You'll get in as soon as it's approved. Check back here.");
   } else if (state === "denied") {
