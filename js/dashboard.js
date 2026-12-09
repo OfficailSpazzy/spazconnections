@@ -7,6 +7,7 @@ import {
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
+import { api } from "/js/server.js?v=2";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -71,7 +72,7 @@ async function checkSuspended(p) {
   if (!m || !m.banned) return false;
   $("app").hidden = true;
   $("gate").hidden = false;
-  $("gate").innerHTML = '<div class="suspended"><h2>Your account is suspended</h2><p>Your page was taken down by the SpazConnections admin' + (m.reason ? ": " + esc(m.reason) : ".") + "</p><p>If you think this is a mistake, contact the site owner.</p></div>";
+  $("gate").innerHTML = '<div class="suspended"><h2>Your account is suspended</h2><p>Your page was taken down by the SpazConnections admin' + (m.reason ? ": " + esc(m.reason) : ".") + "</p><p>If you think this is a mistake, <a href=\"/help.html#contact\">contact us</a>.</p></div>";
   return true;
 }
 
@@ -233,6 +234,7 @@ function settingsHtml() {
     + '<div class="card" style="margin-top:16px"><p class="sec">Account</p>'
     + '<div class="acct-row"><span class="hint">Signed in as</span><b>' + esc((member && member.loginEmail) || "your account") + "</b></div>"
     + '<div class="acct-row"><span class="hint">Your link</span><a href="' + esc(pageUrl(saved.username)) + '" target="_blank" rel="noopener">' + esc(pageUrl(saved.username).replace(/^https?:\/\//, "")) + "</a></div>"
+    + '<div class="acct-btns"><button class="btn ghost sm" type="button" id="resetPwBtn">Reset password</button><a class="btn ghost sm" href="/help.html">Help &amp; username claims</a></div>'
     + '<button class="btn ghost" type="button" id="logoutBtn" style="margin-top:8px">Log out</button>'
     + "</div>";
 }
@@ -484,6 +486,15 @@ panel.addEventListener("input", (e) => {
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("button");
   if (!b) return;
+  if (b.id === "resetPwBtn") {
+    const email = member && member.loginEmail;
+    if (!email) { location.href = "/recover.html"; return; }
+    b.disabled = true;
+    api("/recover/email", { method: "POST", body: { email } })
+      .then(() => { toast("Reset link sent to " + email + ". Check your inbox."); b.textContent = "Link sent"; })
+      .catch((err) => { toast((err && err.message) || "Couldn't send. Try again."); b.disabled = false; });
+    return;
+  }
   if (b.id === "logoutBtn") {
     try { localStorage.removeItem("sc_dash"); } catch {}
     logout("/index.html").catch(() => {});
@@ -747,7 +758,7 @@ saveBtn.addEventListener("click", async () => {
   saveBtn.disabled = true;
   $("saveText").textContent = "Saving…";
   try {
-    if (name !== saved.username && !(await usernameFree(name, saved._id))) throw new Error("That username is taken.");
+    if (name !== saved.username && !(await usernameFree(name, saved._id))) throw new Error("@" + name + " is taken. If it's yours, claim it from Help.");
     draft.username = name;
     if (name !== saved.username) draft.usernameChosen = true;
     draft.links = draft.links.filter((l) => l.url && l.url !== (PLATFORMS[l.type] || {}).base).map((l) => Object.assign({}, l, { url: safeUrl(l.url) }));
@@ -798,7 +809,7 @@ function promptUsername() {
       const free = await usernameFree(v, saved._id).catch(() => false);
       if (inp.value !== v) return;
       if (free) { okName = v; go.disabled = false; hint.className = "hint ok-t"; hint.textContent = "@" + v + " is available"; }
-      else { hint.className = "hint bad-t"; hint.textContent = "@" + v + " is taken"; }
+      else { hint.className = "hint bad-t"; hint.innerHTML = "@" + esc(v) + ' is taken. <a href="/help.html?claim=' + encodeURIComponent(v) + '">Is it yours?</a>'; }
     }, 350);
   };
   inp.oninput = check;

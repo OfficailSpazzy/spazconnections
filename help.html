@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Help — SpazConnections</title>
+<meta name="description" content="Get help with your SpazConnections page: account recovery, claiming a username and more.">
+<meta name="theme-color" content="#fafaf9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=30">
+<style>
+.wrap{max-width:720px;margin:0 auto;padding:32px max(4vw,16px) 80px}
+.hero h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.hero p{color:var(--mute);margin-top:4px}
+.quick{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:22px 0 34px}
+.qc{display:grid;gap:4px;align-content:start;padding:16px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);color:inherit;text-decoration:none;box-shadow:var(--shadow);transition:border-color .15s,transform .15s}
+.qc:hover{border-color:var(--ink2);transform:translateY(-1px)}
+.qc .ic{width:34px;height:34px;border-radius:10px;background:var(--hi-soft);color:var(--hi);display:grid;place-items:center;margin-bottom:6px}
+.qc .ic svg{width:18px;height:18px}
+.qc b{font-size:15px}
+.qc span{font-size:13px;color:var(--mute);line-height:1.45}
+.sec{font-size:12px;font-weight:600;color:var(--mute);text-transform:uppercase;letter-spacing:.06em;margin:0 0 10px}
+.block{margin-bottom:34px;scroll-margin-top:80px}
+.block h2{font-size:20px;font-weight:700;margin-bottom:4px}
+.block .lead{color:var(--ink2);font-size:14px;line-height:1.6;margin-bottom:16px}
+.at-inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.at-inp:focus-within{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi-soft)}
+.at-inp span{padding-left:14px;color:var(--mute);font-weight:600}
+.at-inp .inp{border:0;box-shadow:none!important;padding-left:2px}
+textarea.inp{height:auto;min-height:100px;padding:11px 14px;resize:vertical;font:inherit;line-height:1.5}
+select.inp{appearance:none;-webkit-appearance:none;padding-right:34px;background:var(--surface) url("data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 width=%2712%27 height=%2712%27 fill=%27none%27 stroke=%27%2371717a%27 stroke-width=%272%27%3E%3Cpath d=%27m2 4 4 4 4-4%27/%3E%3C/svg%3E") no-repeat right 13px center;cursor:pointer}
+.hint.ok-t{color:var(--ok)}.hint.bad-t{color:var(--err)}
+.opt{font-weight:400;color:var(--mute)}
+.rules{font-size:13px;color:var(--ink2);line-height:1.6;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-sm);padding:12px 14px;margin-bottom:16px}
+.rules ul{margin:6px 0 0 18px}
+.gate{display:grid;gap:10px;justify-items:start}
+.gate p{color:var(--ink2);font-size:14px}
+.gate .row{display:flex;gap:8px;flex-wrap:wrap}
+.reqs{display:grid;gap:0;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);overflow:hidden}
+.req{padding:14px 16px;display:grid;gap:6px}
+.req+.req{border-top:1px solid var(--line)}
+.req .t{display:flex;justify-content:space-between;gap:10px;font-size:14px}
+.req .t b{font-weight:600}
+.req .t span{color:var(--mute);font-size:13px;white-space:nowrap}
+.pill{display:inline-block;font-size:12px;font-weight:600;padding:2px 9px;border-radius:999px;background:var(--line2);color:var(--ink2);margin-left:6px;vertical-align:1px}
+.pill.done{background:#dcfce7;color:#166534}.pill.declined{background:#fee2e2;color:#991b1b}
+.req .reply{font-size:14px;color:var(--ink2);background:var(--bg);border-radius:var(--r-sm);padding:10px 12px;white-space:pre-line}
+.faq details{border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);padding:0 16px}
+.faq details+details{margin-top:8px}
+.faq summary{cursor:pointer;padding:14px 0;font-weight:600;font-size:15px;list-style:none;display:flex;justify-content:space-between;gap:12px}
+.faq summary::-webkit-details-marker{display:none}
+.faq summary::after{content:"+";color:var(--mute);font-weight:500}
+.faq details[open] summary::after{content:"–"}
+.faq details p{padding:0 0 14px;font-size:14px;color:var(--ink2);line-height:1.6}
+.faq a,.lead a{color:var(--ink)}
+[hidden]{display:none!important}
+@media (max-width:640px){.quick{grid-template-columns:1fr}.qc{grid-template-columns:34px 1fr;column-gap:12px;align-items:center}.qc .ic{grid-row:span 2;margin:0}}
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a><nav id="session"></nav></header>
+<main class="wrap">
+  <div class="hero"><h1>Help</h1><p>Get back into your account, claim your username, or ask us anything.</p></div>
+
+  <div class="quick">
+    <a class="qc" href="/recover.html"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg></span><b>Account recovery</b><span>Forgot your password or email, or can't log in.</span></a>
+    <a class="qc" href="#claim"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M16 8v5a3 3 0 0 0 6 0v-1a10 10 0 1 0-4 8"/></svg></span><b>Claim a username</b><span>Someone has the @ that belongs to you.</span></a>
+    <a class="qc" href="#contact"><span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg></span><b>Contact us</b><span>Anything else: bugs, questions, ideas.</span></a>
+  </div>
+
+  <section class="block" id="mine" hidden>
+    <p class="sec">Your requests</p>
+    <div class="reqs" id="reqs"></div>
+  </section>
+
+  <section class="block" id="claim">
+    <h2>Claim a username</h2>
+    <p class="lead">If the @ you want is taken by someone else, you can ask for it. We'll review your request and reply here.</p>
+    <div class="rules"><b>We usually hand a name over when:</b>
+      <ul><li>it's your real name, brand, or the handle you use on other sites, and you can show that</li><li>the account using it is pretending to be you</li><li>the account using it is empty or hasn't been used in a long time</li></ul>
+    </div>
+    <div id="claimGate" class="gate" hidden><p>Log in first so we know which account to give the name to. No account yet? Make one with any free name, then come back.</p><div class="row"><a class="btn hi sm" id="claimLogin" href="/login.html?returnTo=/help.html%23claim">Log in</a><a class="btn ghost sm" id="claimSignup" href="/login.html?mode=up&returnTo=/help.html%23claim">Create account</a></div></div>
+    <form id="claimForm" class="card" novalidate hidden>
+      <div class="field"><label for="cWant">Username you want</label><div class="at-inp"><span>@</span><input class="inp" id="cWant" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="yourname"></div><span class="hint" id="cHint">3–24 letters, numbers, . _ or -</span></div>
+      <div class="field"><label for="cWhy">Why is it yours?</label><select class="inp" id="cWhy"><option value="It's my name or brand">It's my name or brand</option><option value="I use this handle on other sites">I use this handle on other sites</option><option value="Someone is pretending to be me">Someone is pretending to be me</option><option value="The account is empty or inactive">The account is empty or inactive</option><option value="I owned it before">I owned it before</option><option value="Other">Other</option></select></div>
+      <div class="field"><label for="cMsg">Tell us more</label><textarea class="inp" id="cMsg" maxlength="1000" placeholder="Anything that helps us check it's yours."></textarea></div>
+      <div class="field"><label for="cLinks">Proof links <span class="opt">(optional, but helps a lot)</span></label><input class="inp" id="cLinks" maxlength="400" placeholder="e.g. instagram.com/yourname, your website"></div>
+      <div class="field"><label for="cContact">Email for updates <span class="opt">(optional)</span></label><input class="inp" id="cContact" type="email" autocomplete="email" placeholder="We'll also show the answer on this page"></div>
+      <button class="btn hi" type="submit">Send claim</button>
+      <p class="msg" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="block" id="contact">
+    <h2>Contact us</h2>
+    <p class="lead">Found a bug, have a question or an idea? Can't get into your account? Use <a href="/recover.html">account recovery</a> first.</p>
+    <form id="contactForm" class="card" novalidate>
+      <div class="field"><label for="oMsg">Message</label><textarea class="inp" id="oMsg" maxlength="1000"></textarea></div>
+      <div class="field" id="oContactF"><label for="oContact">Your email</label><input class="inp" id="oContact" type="email" autocomplete="email" placeholder="you@example.com"></div>
+      <button class="btn hi" type="submit">Send</button>
+      <p class="msg" role="alert"></p>
+    </form>
+  </section>
+
+  <section class="block faq">
+    <p class="sec">Common questions</p>
+    <details><summary>How do I change my username?</summary><p>Open your <a href="/dashboard.html">dashboard</a>, tap the gear for Settings, and type a new name under Username. If it's free, save and it's yours. Your old link stops working, so update it wherever you shared it.</p></details>
+    <details><summary>I forgot my password.</summary><p>Go to <a href="/recover.html">account recovery</a> and enter your email. We'll send a link to set a new one. If you don't remember the email, use the "Forgot email" tab with your username.</p></details>
+    <details><summary>I don't get the reset email.</summary><p>Check spam and promotions, and give it a few minutes. You can send a new link every 10 minutes. Still nothing? Use the "Can't get in" tab on <a href="/recover.html?tab=stuck">account recovery</a>.</p></details>
+    <details><summary>Someone took my name. Can I get it?</summary><p>Yes, if it's clearly yours. Send a <a href="#claim">username claim</a> with proof, like links to your other socials. If we approve it, the other account gets a different name and yours switches over.</p></details>
+    <details><summary>Someone is pretending to be me.</summary><p>Open their page, scroll to the bottom and tap Report, then send a username claim if you want the name.</p></details>
+    <details><summary>How do I delete my account?</summary><p>Send us a message below from the account you want deleted and we'll remove it and your page.</p></details>
+  </section>
+</main>
+<script type="module" src="/js/help.js?v=1"></script>
+</body>
+</html>

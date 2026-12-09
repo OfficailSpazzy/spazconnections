@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Account recovery — SpazConnections</title>
+<meta name="description" content="Reset your SpazConnections password or get back into your account.">
+<meta name="robots" content="noindex">
+<meta name="theme-color" content="#fafaf9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=30">
+<style>
+.wrap{max-width:440px;margin:0 auto;padding:40px 16px 64px}
+.wrap h1{font-size:26px;font-weight:700;margin-bottom:6px}
+.sub{color:var(--mute);margin-bottom:22px}
+.seg{margin-bottom:22px}
+.seg button{font-size:13px;white-space:nowrap;padding-left:6px;padding-right:6px}
+.wide{width:100%;margin-top:4px}
+.lead{font-size:14px;color:var(--ink2);margin-bottom:16px;line-height:1.55}
+.at-inp{display:flex;align-items:center;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface)}
+.at-inp:focus-within{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi-soft)}
+.at-inp span{padding-left:14px;color:var(--mute);font-weight:600}
+.at-inp .inp{border:0;box-shadow:none!important;padding-left:2px}
+textarea.inp{height:auto;min-height:100px;padding:11px 14px;resize:vertical;font:inherit;line-height:1.5}
+.done{display:grid;gap:10px;justify-items:center;text-align:center;padding:8px 0}
+.done .ic{width:48px;height:48px;border-radius:50%;background:#dcfce7;color:var(--ok);display:grid;place-items:center;font-size:22px;font-weight:700}
+.done h2{font-size:19px}
+.done p{color:var(--ink2);font-size:14px;line-height:1.55}
+.tips{margin-top:14px;font-size:13px;color:var(--mute);line-height:1.6}
+.foot{text-align:center;font-size:14px;color:var(--mute);margin-top:20px;display:grid;gap:6px}
+.foot a{color:var(--ink2)}
+.opt{font-weight:400;color:var(--mute)}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header class="top"><a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a><nav><a class="link" href="/login.html">Log in</a></nav></header>
+<main class="wrap">
+  <h1>Get back into your account</h1>
+  <p class="sub">Pick what you're stuck on.</p>
+  <div class="card">
+    <div class="seg" role="tablist">
+      <button type="button" role="tab" data-r="pw" aria-selected="true">Forgot password</button>
+      <button type="button" role="tab" data-r="email" aria-selected="false">Forgot email</button>
+      <button type="button" role="tab" data-r="stuck" aria-selected="false">Can't get in</button>
+    </div>
+
+    <form id="r-pw" novalidate>
+      <p class="lead">Enter the email you signed up with. We'll send you a link to set a new password.</p>
+      <div class="field"><label for="pwEmail">Email</label><input class="inp" id="pwEmail" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+      <button class="btn hi wide" type="submit">Send reset link</button>
+      <p class="msg" role="alert"></p>
+    </form>
+
+    <form id="r-email" novalidate hidden>
+      <p class="lead">Don't remember which email you used? Enter your username and we'll send a reset link to that account's email. We'll show you part of the address so you know where to look.</p>
+      <div class="field"><label for="uName">Username</label><div class="at-inp"><span>@</span><input class="inp" id="uName" autocapitalize="none" spellcheck="false" maxlength="24" placeholder="yourname" required></div></div>
+      <button class="btn hi wide" type="submit">Find my account</button>
+      <p class="msg" role="alert"></p>
+    </form>
+
+    <form id="r-stuck" novalidate hidden>
+      <p class="lead">Lost access to your email too, or something else is wrong? Tell us what happened and we'll help you get back in. We may ask you to prove the page is yours.</p>
+      <div class="field"><label for="sName">Your username <span class="opt">(if you remember it)</span></label><div class="at-inp"><span>@</span><input class="inp" id="sName" autocapitalize="none" spellcheck="false" maxlength="24"></div></div>
+      <div class="field"><label for="sContact">An email we can reach you at</label><input class="inp" id="sContact" type="email" autocomplete="email" placeholder="you@example.com" required></div>
+      <div class="field"><label for="sMsg">What happened?</label><textarea class="inp" id="sMsg" maxlength="1000" placeholder="e.g. I lost access to my old email and can't reset my password."></textarea></div>
+      <div class="field"><label for="sLinks">Proof it's you <span class="opt">(optional)</span></label><input class="inp" id="sLinks" maxlength="400" placeholder="Links to your socials that point to your page"></div>
+      <button class="btn hi wide" type="submit">Send to support</button>
+      <p class="msg" role="alert"></p>
+    </form>
+
+    <div id="r-done" class="done" hidden></div>
+  </div>
+  <div class="foot">
+    <a href="/login.html">Back to log in</a>
+    <a href="/help.html">Help centre</a>
+  </div>
+</main>
+<script type="module" src="/js/recover.js?v=1"></script>
+</body>
+</html>

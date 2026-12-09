@@ -59,6 +59,11 @@ async function query(env, collection, filter, opts) {
 const insert = (env, collection, data) => wix(env, "POST", "/wix-data/v2/items", { dataCollectionId: collection, dataItem: { data } }).then((d) => flat(d.dataItem));
 const update = (env, collection, id, data) => wix(env, "PUT", "/wix-data/v2/items/" + encodeURIComponent(id), { dataCollectionId: collection, dataItem: { id, data: Object.assign({}, data, { _id: id }) } }).then((d) => flat(d.dataItem));
 const remove = (env, collection, id) => wix(env, "DELETE", "/wix-data/v2/items/" + encodeURIComponent(id) + "?dataCollectionId=" + encodeURIComponent(collection));
+// Change only the given fields of an item; everything else on it stays as it is.
+const patch = (env, collection, id, fields) => wix(env, "PATCH", "/wix-data/v2/items/" + encodeURIComponent(id), {
+  dataCollectionId: collection,
+  patch: { dataItemId: id, fieldModifications: Object.entries(fields).map(([fieldPath, value]) => ({ fieldPath, action: "SET_FIELD", setFieldOptions: { value } })) }
+}).then((d) => flat(d.dataItem));
 const parse = (s) => { try { const o = JSON.parse(s || "{}"); return o && typeof o === "object" ? o : {}; } catch { return {}; } };
 
 // Who is calling? The site sends the member's own Wix access token; Wix tells us who it belongs to.
@@ -121,6 +126,51 @@ async function accessStatus(env, memberId) {
   return mine.length ? "pending" : "none";
 }
 
+
+// ---------- account recovery and help ----------
+const USERNAME = /^[a-z0-9_.-]{3,24}$/;
+const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
+// "ethan@gmail.com" -> "e•••n@g•••.com": enough to recognise, not enough to leak.
+function maskEmail(e) {
+  const [u, d] = String(e || "").split("@");
+  if (!u || !d) return "";
+  const parts = d.split("."), tld = parts.pop();
+  return u[0] + "•••" + (u.length > 2 ? u.slice(-1) : "") + "@" + (parts.join(".")[0] || "") + "•••." + tld;
+}
+// Simple counters kept in KV that expire on their own (used to slow down guessing and spam).
+async function allow(env, key, max, secs) {
+  if (!env.SHOP_IMAGES) return true;
+  const k = "cd_" + key, n = +(await env.SHOP_IMAGES.get(k)) || 0;
+  if (n >= max) return false;
+  await env.SHOP_IMAGES.put(k, String(n + 1), { expirationTtl: Math.max(60, secs) });
+  return true;
+}
+const profileByName = async (env, u) => (await query(env, "Profiles", { username: u }, { one: true }))[0];
+// The site's public login-app ID (same one the website uses). Reset emails send people back to our login page.
+const CLIENT_ID = "2eb7c6bc-271b-4663-a5cb-53ce1ed3ec56";
+const RESET_RETURN = "https://spazconnections.com/login.html";
+// Wix emails a one-time password reset link. Tries Wix's headless recovery email (returns to our
+// login page) and falls back to the members "set password" email.
+async function emailReset(env, email) {
+  try {
+    const t = await fetch(WIX + "/oauth2/token", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ clientId: CLIENT_ID, grantType: "anonymous" }) }).then((r) => r.json());
+    const r = await fetch(WIX + "/_api/iam/recovery/v1/send-email", {
+      method: "POST", headers: { Authorization: t.access_token, "Content-Type": "application/json" },
+      body: JSON.stringify({ email, redirect: { url: RESET_RETURN, clientId: CLIENT_ID } })
+    });
+    if (r.ok) return "recovery";
+  } catch {}
+  await wix(env, "POST", "/members/v1/auth/members/send-set-password-email", { email, hideIgnoreMessage: true });
+  return "set-password";
+}
+async function sendReset(env, memberId) {
+  const d = await wix(env, "GET", "/members/v1/members/" + encodeURIComponent(memberId) + "?fieldsets=FULL");
+  const email = d.member && d.member.loginEmail;
+  if (!email) throw new HttpError(404, "That account has no email on file. Send a help request instead.");
+  await emailReset(env, email);
+  return maskEmail(email);
+}
+const helpShape = (r) => ({ _id: r._id, kind: r.kind, username: r.username, wanted: r.wanted, status: r.status || "open", note: r.note || "", _createdDate: r._createdDate });
 
 // ---------- shop: private images, product shapes, checkout ----------
 const IMG_TTL = 3600; // signed image links last an hour
@@ -264,6 +314,63 @@ async function route(req, env, url) {
     return { ok: true };
   }
 
+  // Forgot password: always the same answer, so nobody can use this to find out who has an account.
+  if (p === "/recover/email" && m === "POST") {
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 120);
+    if (!EMAIL.test(email)) throw new HttpError(400, "Enter the email you signed up with.");
+    const ip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!(await allow(env, "rip_" + ip, 5, 900))) throw new HttpError(429, "Too many tries. Wait 15 minutes and try again.");
+    if (await allow(env, "re_" + email, 1, 600)) await emailReset(env, email).catch(() => {});
+    return { ok: true };
+  }
+  // Forgot your email? Give your username and we email that account a reset link (address shown masked).
+  if (p === "/recover/username" && m === "POST") {
+    const u = String(body.username || "").trim().toLowerCase().replace(/^@/, "");
+    if (!USERNAME.test(u)) throw new HttpError(400, "Enter your username (3–24 letters, numbers, . _ or -).");
+    const ip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!(await allow(env, "rip_" + ip, 5, 900))) throw new HttpError(429, "Too many tries. Wait 15 minutes and try again.");
+    const prof = await profileByName(env, u);
+    if (!prof || !prof._owner) throw new HttpError(404, "No account uses @" + u + ".");
+    if (prof._owner === env.ADMIN_ID) throw new HttpError(403, "This account can't be recovered here.");
+    if (!(await allow(env, "ru_" + u, 1, 600))) throw new HttpError(429, "A reset email for @" + u + " was just sent. Check your inbox and spam folder, or try again in 10 minutes.");
+    return { ok: true, sentTo: await sendReset(env, prof._owner) };
+  }
+  // Help: claim a username, can't get into an account, anything else. Goes to the admin.
+  if (p === "/help/request" && m === "POST") {
+    const me = await whoIs(req);
+    const kind = ["claim", "recovery", "other"].includes(body.kind) ? body.kind : "other";
+    const contact = String(body.contact || "").trim().slice(0, 120);
+    if (contact && !EMAIL.test(contact)) throw new HttpError(400, "That email doesn't look right.");
+    if (!me && !contact) throw new HttpError(400, "Add an email we can reach you at.");
+    const message = String(body.message || "").trim().slice(0, 1000);
+    if (message.length < 10) throw new HttpError(400, "Tell us a bit more (at least a sentence).");
+    let wanted = "";
+    if (kind === "claim") {
+      if (!me) throw new HttpError(401, "Log in (or make an account) to claim a username.");
+      wanted = String(body.wanted || "").trim().toLowerCase().replace(/^@/, "");
+      if (!USERNAME.test(wanted)) throw new HttpError(400, "Enter the username you want (3–24 letters, numbers, . _ or -).");
+      const holder = await profileByName(env, wanted);
+      if (!holder) throw new HttpError(409, "@" + wanted + " isn't taken, so you can grab it now in Settings on your dashboard.");
+      if (holder._owner === me.id) throw new HttpError(409, "@" + wanted + " is already yours.");
+      const open = await query(env, "HelpRequests", { member: me.id, kind: "claim", status: "open" }, { one: true });
+      if (open.length) throw new HttpError(409, "You already have a username claim waiting. You'll see the answer on this page.");
+    }
+    // Only real submissions count toward the limit (not ones we turned back above).
+    const ip = req.headers.get("CF-Connecting-IP") || "x";
+    if (!(await allow(env, "hip_" + ip, 4, 3600))) throw new HttpError(429, "You've sent a few requests already. We'll get to them. Try again later.");
+    const row = await insert(env, "HelpRequests", {
+      kind, wanted, contact, message, links: String(body.links || "").trim().slice(0, 400),
+      username: me ? await usernameOf(env, me.id) : String(body.username || "").trim().toLowerCase().replace(/^@/, "").slice(0, 24),
+      member: me ? me.id : "", status: "open", note: ""
+    });
+    return { ok: true, request: helpShape(row) };
+  }
+  if (p === "/help/mine" && m === "GET") {
+    const me = await needMember(req);
+    const rows = await query(env, "HelpRequests", { member: me.id }, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 1 });
+    return { items: rows.slice(0, 20).map(helpShape) };
+  }
+
   // Members: shop access and products.
   if (p === "/shop/status" && m === "GET") { const me = await needMember(req); return { status: await accessStatus(env, me.id) }; }
   if (p === "/shop/apply" && m === "POST") {
@@ -309,14 +416,15 @@ async function route(req, env, url) {
   if (p.startsWith("/admin/")) {
     await needAdmin(req, env);
     if (p === "/admin/bootstrap" && m === "GET") {
-      const [profiles, mod, reports, products, apps, checkouts] = await Promise.all([
+      const [profiles, mod, reports, products, apps, checkouts, help] = await Promise.all([
         query(env, "Profiles", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 50 }),
         modRows(env), query(env, "Reports", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }] }),
         query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] }),
         query(env, "Applications", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }] }),
-        query(env, "Checkouts", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 1 })
+        query(env, "Checkouts", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 1 }),
+        query(env, "HelpRequests", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages: 2 }).catch(() => [])
       ]);
-      return { profiles, mod: modShape(mod), reports, checkouts, products: await Promise.all(products.map((x) => adminProduct(env, base, x))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
+      return { profiles, mod: modShape(mod), reports, checkouts, help, products: await Promise.all(products.map((x) => adminProduct(env, base, x))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
     }
     if (p === "/admin/products" && m === "GET") {
       const products = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
@@ -355,6 +463,50 @@ async function route(req, env, url) {
       }
       const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
       return { product: await adminProduct(env, base, saved) };
+    }
+    // Help requests: reply / close, give a claimed username, or email a reset link.
+    const hr = p.match(/^\/admin\/help\/([\w-]+)(?:\/(give|reset))?$/);
+    if (hr && m === "POST") {
+      const row = (await query(env, "HelpRequests", { _id: hr[1] }, { one: true }))[0];
+      if (!row) throw new HttpError(404, "Request not found.");
+      if (!hr[2]) {
+        const st = ["open", "done", "declined"].includes(body.status) ? body.status : row.status || "open";
+        return { request: helpShape(await patch(env, "HelpRequests", row._id, { status: st, note: String(body.note ?? row.note ?? "").slice(0, 600) })) };
+      }
+      if (hr[2] === "reset") {
+        let memberId = row.member;
+        const u = String(body.username || row.username || "").toLowerCase();
+        if (!memberId && u) { const pr = await profileByName(env, u); memberId = pr && pr._owner; }
+        if (!memberId) throw new HttpError(404, "Couldn't find which account this is. Ask them for their username.");
+        if (memberId === env.ADMIN_ID) throw new HttpError(400, "That's the admin account.");
+        const sentTo = await sendReset(env, memberId);
+        await patch(env, "HelpRequests", row._id, { note: String(body.note || "We emailed a password reset link to " + sentTo + ".").slice(0, 600) });
+        return { ok: true, sentTo };
+      }
+      // give: move the wanted username to the person who asked for it.
+      if (row.kind !== "claim" || !row.wanted || !row.member) throw new HttpError(400, "This isn't a username claim.");
+      const mine = (await query(env, "Profiles", { _owner: row.member }, { one: true }))[0];
+      if (!mine) throw new HttpError(404, "The person who asked has no page yet.");
+      const holder = await profileByName(env, row.wanted);
+      let movedTo = null;
+      if (holder && holder._id !== mine._id) {
+        if (!body.force) throw new HttpError(409, "@" + row.wanted + " is in use. Confirm to rename that page and hand the name over.");
+        const base = row.wanted.slice(0, 18);
+        for (let i = 0; i < 6 && !movedTo; i++) {
+          const n = base + "-" + Math.floor(1000 + Math.random() * 9000);
+          if (!(await profileByName(env, n))) movedTo = n;
+        }
+        if (!movedTo) throw new HttpError(500, "Couldn't find a free name for the current holder. Try again.");
+        await patch(env, "Profiles", holder._id, { username: movedTo });
+      }
+      // Bans, badges and hidden parts are stored by @name, so they follow each page to its new name.
+      const modRow = async (u) => u ? (await query(env, "Moderation", { target: "u:" + u }, { one: true }))[0] : null;
+      const [heldRow, oldRow] = await Promise.all([modRow(row.wanted), mine.username !== row.wanted ? modRow(mine.username) : null]);
+      if (heldRow) { if (movedTo) await patch(env, "Moderation", heldRow._id, { target: "u:" + movedTo }); else await remove(env, "Moderation", heldRow._id); }
+      if (oldRow) await patch(env, "Moderation", oldRow._id, { target: "u:" + row.wanted });
+      await patch(env, "Profiles", mine._id, { username: row.wanted, usernameChosen: true });
+      const note = String(body.note || "Approved: @" + row.wanted + " is now yours.").slice(0, 600);
+      return { ok: true, movedTo, request: helpShape(await patch(env, "HelpRequests", row._id, { status: "done", note })) };
     }
     const prod = p.match(/^\/admin\/product\/([\w-]+)$/);
     if (prod && m === "DELETE") {

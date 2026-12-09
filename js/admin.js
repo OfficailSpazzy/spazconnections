@@ -395,9 +395,83 @@ async function accessClick(e) {
 $("apps").addEventListener("click", accessClick);
 $("approved").addEventListener("click", accessClick);
 
+// ---- Help requests: username claims, account recovery, messages
+let help = [];
+const HKIND = { claim: "Username claim", recovery: "Can't get in", other: "Message" };
+function renderHelp() {
+  const all = $("helpAll").checked;
+  const openN = help.filter((h) => (h.status || "open") === "open").length;
+  $("helpN").textContent = openN ? " " + openN : "";
+  const list = help.filter((h) => all || (h.status || "open") === "open");
+  const acct = (u) => accounts.find((a) => a.username === u);
+  const links = (s) => String(s || "").split(/[\s,]+/).filter(Boolean).map((l) => { const u = safeUrl(/^https?:/i.test(l) ? l : "https://" + l); return u ? '<a href="' + esc(u) + '" target="_blank" rel="noopener noreferrer">' + esc(l) + "</a>" : esc(l); }).join(" · ");
+  $("help").innerHTML = '<div class="list">' + (list.length ? list.map((h) => {
+    const st = h.status || "open", who = h.username ? "@" + h.username : h.member ? "member" : "not logged in";
+    let holder = "";
+    if (h.kind === "claim" && h.wanted) {
+      const a = acct(h.wanted);
+      holder = '<div class="holder">' + (a ? "@" + esc(h.wanted) + " is used by a page with " + a.links.length + (a.links.length === 1 ? " link" : " links") + ", joined " + when(a.created) + ", last updated " + when(a.updated) + '. <a href="' + esc(pageUrl(h.wanted)) + '" target="_blank" rel="noopener">View page</a>'
+        : "@" + esc(h.wanted) + " looks free now.") + "</div>";
+    }
+    return '<div class="hreq' + (st === "open" ? "" : " closed") + '" data-id="' + esc(h._id) + '"><div class="rtop"><b>' + esc(HKIND[h.kind] || "Request") + '<span class="tag ' + esc(h.kind) + '">' + esc(st) + "</span></b><span>" + ago(h._createdDate) + "</span></div>"
+      + '<div class="sub">From ' + esc(who) + (h.contact ? " · " + esc(h.contact) : "") + (h.kind === "claim" ? " · wants <b>@" + esc(h.wanted) + "</b>" : "") + "</div>"
+      + '<div class="det">' + esc(h.message || "") + "</div>"
+      + (h.links ? '<div class="sub">Proof: ' + links(h.links) + "</div>" : "") + holder
+      + '<textarea class="inp" data-note maxlength="600" placeholder="Reply (they see this on the Help page' + (h.member ? "" : "; this person isn't logged in, so also email them") + ')">' + esc(h.note || "") + "</textarea>"
+      + '<div class="actions">'
+      + (h.kind === "claim" && st === "open" ? '<button type="button" class="btn sm" data-h="give">Give @' + esc(h.wanted) + "</button>" : "")
+      + (h.kind !== "claim" && st === "open" ? '<button type="button" class="btn sm" data-h="reset">Send reset email</button>' : "")
+      + (st === "open" ? '<button type="button" class="btn sm ghost" data-h="done">Mark done</button><button type="button" class="btn sm warn" data-h="declined">Decline</button>' : '<button type="button" class="btn sm ghost" data-h="open">Reopen</button>')
+      + '<button type="button" class="btn sm ghost" data-h="save">Save reply</button>'
+      + (h.username && acct(h.username) ? '<button type="button" class="btn sm ghost" data-h="acct">Open account</button>' : "")
+      + "</div></div>";
+  }).join("") : '<div class="empty-state">' + (help.length ? "No open requests." : "No help requests yet. People send them from the Help and account recovery pages.") + "</div>") + "</div>";
+}
+$("helpAll").addEventListener("change", renderHelp);
+$("help").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-h]");
+  if (!b) return;
+  const card = b.closest(".hreq"), id = card.dataset.id, h = help.find((x) => x._id === id), note = card.querySelector("[data-note]").value.trim();
+  const a = b.dataset.h;
+  if (a === "acct") { switchTab("accounts"); $("q").value = h.username; $("filter").value = "all"; open.add(h.username); renderAccounts(); return; }
+  b.disabled = true;
+  try {
+    if (a === "give") {
+      let r;
+      try { r = await api("/admin/help/" + id + "/give", { method: "POST", auth: true, body: { note } }); }
+      catch (err) {
+        if (!/Confirm/.test(err.message || "")) throw err;
+        if (!confirm(err.message + "\n\nThe current page keeps everything; only its @ changes.")) { b.disabled = false; return; }
+        r = await api("/admin/help/" + id + "/give", { method: "POST", auth: true, body: { note, force: true } });
+      }
+      Object.assign(h, r.request);
+      const oldName = (accounts.find((x) => x.owner === h.member) || {}).username;
+      const held = mod.users[h.wanted];
+      delete mod.users[h.wanted];
+      if (held && r.movedTo) mod.users[r.movedTo] = held;
+      if (oldName && mod.users[oldName]) { mod.users[h.wanted] = mod.users[oldName]; delete mod.users[oldName]; }
+      for (const x of accounts) {
+        if (r.movedTo && x.username === h.wanted) x.username = r.movedTo;
+        if (x.owner === h.member) x.username = h.wanted;
+      }
+      toast("@" + h.wanted + " handed over" + (r.movedTo ? ". The old page is now @" + r.movedTo : "") + ".");
+      renderAccounts();
+    } else if (a === "reset") {
+      const r = await api("/admin/help/" + id + "/reset", { method: "POST", auth: true, body: { note } });
+      h.note = note || "We emailed a password reset link to " + r.sentTo + ".";
+      toast("Reset link sent to " + r.sentTo + ".");
+    } else {
+      const status = a === "save" ? h.status || "open" : a;
+      Object.assign(h, (await api("/admin/help/" + id, { method: "POST", auth: true, body: { status, note } })).request);
+      toast(a === "save" ? "Reply saved." : a === "open" ? "Reopened." : a === "done" ? "Marked done." : "Declined.");
+    }
+  } catch (err) { toast("Couldn't do that: " + ((err && err.message) || "error")); b.disabled = false; return; }
+  renderHelp();
+});
+
 function switchTab(t) {
   document.querySelectorAll(".seg [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
-  for (const k of ["accounts", "reports", "shop", "site"]) $("tab-" + k).hidden = k !== t;
+  for (const k of ["accounts", "reports", "shop", "help", "site"]) $("tab-" + k).hidden = k !== t;
 }
 document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
@@ -410,9 +484,9 @@ async function boot(member) {
   }
   if (API_BASE) {
     const d = await api("/admin/bootstrap", { auth: true });
-    accounts = toAccounts(d.profiles); mod = d.mod; reports = d.reports; products = d.products; apps = d.apps; checkouts = d.checkouts || [];
+    accounts = toAccounts(d.profiles); mod = d.mod; reports = d.reports; products = d.products; apps = d.apps; checkouts = d.checkouts || []; help = d.help || [];
     $("gate").hidden = true; $("app").hidden = false;
-    renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess(); renderCheckouts();
+    renderStats(); renderAccounts(); renderReports(); renderSite(); renderProducts(); renderAccess(); renderCheckouts(); renderHelp();
     return;
   }
   const [a, m, r, pr, ap] = await Promise.all([loadAccounts(), loadModeration(), loadReports().catch(() => []), loadProducts({ includeHidden: true }).catch(() => []), loadApplications().catch(() => [])]);

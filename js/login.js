@@ -42,6 +42,7 @@ function setMode(m) {
   $("sub").textContent = up ? "Free forever. Takes a minute." : "Log in to edit your page.";
   $("submit").textContent = up ? "Create account" : "Log in";
   $("pw").autocomplete = up ? "new-password" : "current-password";
+  $("forgot").hidden = up;
   msg.textContent = "";
   if (up) showCaptcha();
   else if (!captcha) capEl.hidden = true;
@@ -63,13 +64,14 @@ function checkName() {
     let taken = false;
     try { taken = !!(await profileByUsername(v)); } catch {}
     if (uInp.value !== v) return;
-    if (taken) { uHint.className = "hint bad-t"; uHint.textContent = "@" + v + " is taken"; }
+    if (taken) { uHint.className = "hint bad-t"; uHint.innerHTML = "@" + v + ' is taken. <a href="/help.html?claim=' + encodeURIComponent(v) + '">Is it yours?</a>'; }
     else { uOk = v; uHint.className = "hint ok-t"; uHint.textContent = "@" + v + " is available"; }
   }, 350);
 }
 uInp.addEventListener("input", checkName);
 if (uInp.value) checkName();
 
+$("forgot").addEventListener("click", () => { const e = $("email").value.trim(); if (e) $("forgot").href = "/recover.html?email=" + encodeURIComponent(e); });
 $("tabIn").addEventListener("click", () => setMode("in"));
 $("tabUp").addEventListener("click", () => setMode("up"));
 setMode(mode);

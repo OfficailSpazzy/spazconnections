@@ -25,6 +25,8 @@
 .at-inp:focus-within{border-color:var(--hi);box-shadow:0 0 0 3px var(--hi-soft)}
 .at-inp span{padding-left:14px;color:var(--mute);font-weight:600}
 .at-inp .inp{border:0;box-shadow:none!important;padding-left:2px}
+.acct-btns{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.hint a{color:inherit;font-weight:600}
 .acct-row{display:flex;justify-content:space-between;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line2);font-size:14px}
 .acct-row a{color:var(--hi);font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .modal{position:fixed;inset:0;z-index:70;background:rgba(10,10,14,.5);display:grid;place-items:center;padding:16px}
@@ -113,6 +115,7 @@
         <button type="button" role="tab" data-tab="cfg" aria-selected="false">Cfg</button>
       </div>
       <button type="button" class="cog" data-tab="settings" aria-selected="false" aria-label="Settings" title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+      <a class="cog" href="/help.html" aria-label="Help" title="Help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></a>
     </div>
     <div id="panel"></div>
   </section>

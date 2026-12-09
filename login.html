@@ -27,6 +27,8 @@
 .hint.ok-t{color:var(--ok)}
 .hint.bad-t{color:var(--err)}
 .captcha{display:flex;justify-content:center;margin:4px 0 16px;min-height:78px}
+.forgot{justify-self:end;font-size:13px;color:var(--mute);text-decoration:none}.forgot:hover{color:var(--ink)}
+.hint a{color:inherit;font-weight:600}
 .legal{text-align:center;font-size:13px;color:var(--mute);margin-top:20px}
 </style>
 </head>
@@ -47,7 +49,7 @@
       </div>
       <div class="field" id="uField" hidden><label for="uname">Username</label><div class="at-inp"><span>@</span><input class="inp" id="uname" autocapitalize="none" autocomplete="username" spellcheck="false" maxlength="24" placeholder="yourname"></div><span class="hint" id="uHint">This is your @ and your page link.</span></div>
       <div class="field"><label for="email">Email</label><input class="inp" id="email" type="email" autocomplete="email" placeholder="you@example.com" required></div>
-      <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" required minlength="6"></div>
+      <div class="field"><label for="pw">Password</label><input class="inp" id="pw" type="password" autocomplete="current-password" required minlength="6"><a class="forgot" id="forgot" href="/recover.html">Forgot password?</a></div>
       <div class="captcha" id="captcha" hidden></div>
       <button class="btn hi wide" id="submit" type="submit">Log in</button>
       <p class="msg" id="msg" role="alert"></p>
@@ -58,8 +60,8 @@
       <p class="msg" id="vmsg" role="alert"></p>
     </form>
   </div>
-  <p class="legal">Your page is free, forever.</p>
+  <p class="legal">Your page is free, forever. · <a href="/help.html" style="color:inherit">Help</a></p>
 </main>
-<script type="module" src="/js/login.js?v=8"></script>
+<script type="module" src="/js/login.js?v=9"></script>
 </body>
 </html>
