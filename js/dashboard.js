@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS
-} from "/js/lh.js?v=31";
+} from "/js/lh.js?v=32";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES } from "/js/extras.js?v=1";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES } from "/js/extras.js?v=2";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;

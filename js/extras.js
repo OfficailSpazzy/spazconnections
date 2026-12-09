@@ -1,7 +1,9 @@
 // Extra page customization: name styles, profile details, badges, picture shape/animation,
 // card, button styles, animated backgrounds, cursor trails, entrance animations, enter screen,
 // tab title and view counter. Every list is split into "static" and "animated" options.
-import { esc, safeUrl, PRESETS } from "/js/lh.js?v=31";
+// Self-contained on purpose: lh.js imports this file, so this file must not import lh.js back
+// (a two-way import loop can stop pages loading on iPhones).
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 
 const O = (name, anim, extra) => Object.assign({ name, anim: !!anim }, extra || {});
 
@@ -185,7 +187,7 @@ function loadFont(key) {
 }
 
 // ---- called by renderPage after the page HTML is in place
-export function applyExtras(el, p, preview) {
+export function applyExtras(el, p, preview, baseBg) {
   const t = p.theme || {};
   const fixed = el.id === "page" && !preview;
   const d = el.dataset;
@@ -210,8 +212,8 @@ export function applyExtras(el, p, preview) {
   if (nf.g) loadFont(t.nameFont);
   // Two-color background (Discord-style profile theme).
   if (/^#[0-9a-f]{6}$/i.test(t.bg2 || "") && !t.bgImage) {
-    const c = Object.assign({}, PRESETS[t.preset] || PRESETS.midnight, t.custom || {});
-    const c1 = /^#[0-9a-f]{6}$/i.test(c.bg || "") ? c.bg : (String(c.bg).match(/#[0-9a-f]{6}/i) || ["#0f0f17"])[0];
+    const bg0 = String(baseBg || "");
+    const c1 = /^#[0-9a-f]{6}$/i.test(bg0) ? bg0 : (bg0.match(/#[0-9a-f]{6}/i) || ["#0f0f17"])[0];
     el.style.background = "linear-gradient(" + (Number.isFinite(+t.bgAngle) ? +t.bgAngle : 160) + "deg," + c1 + "," + t.bg2 + ")";
     el.style.setProperty("--g1", c1); el.style.setProperty("--g2", t.bg2);
   }

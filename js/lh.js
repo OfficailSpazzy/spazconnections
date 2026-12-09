@@ -1,6 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { nameHtml, detailsHtml, applyExtras, CARDS } from "/js/extras.js?v=1";
+import { nameHtml, detailsHtml, applyExtras, CARDS } from "/js/extras.js?v=2";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
@@ -855,7 +855,7 @@ export function renderPage(el, p, { preview = false } = {}) {
   el.dataset.layout = lay.mode;
   applyDecor(el, p, preview);
   applyBacklight(el, p.sound);
-  applyExtras(el, p, preview);
+  applyExtras(el, p, preview, vars["--p-bg"]);
   if (lay.mode !== "stack") applyLayout(el, lay);
 }
 

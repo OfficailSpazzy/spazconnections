@@ -16,6 +16,11 @@
 </head>
 <body>
 <main class="lh" id="page" style="--p-bg:#0f0f17;--p-text:#fff"><span class="skel" style="margin-top:80px"></span></main>
-<script type="module">import("/js/public.js?t=" + Date.now());</script>
+<script type="module">import("/js/public.js?t=" + Date.now()).catch((e) => {
+  // If the page code can't load (weak signal or an error), say so instead of spinning forever.
+  const box = document.getElementById("page") || document.body;
+  box.hidden = false;
+  box.innerHTML = '<div style="max-width:420px;margin:60px auto;padding:0 20px;text-align:center;font:15px/1.5 Inter,system-ui,sans-serif"><b style="font-size:18px">Couldn\'t load this page</b><p style="opacity:.7;margin:6px 0 16px">Check your connection and try again.</p><button onclick="location.reload()" style="height:44px;padding:0 22px;border-radius:12px;border:0;background:#111;color:#fff;font:600 15px inherit">Retry</button><p style="opacity:.45;font-size:12px;margin-top:14px">' + String((e && e.message) || "").replace(/[<>&]/g, "").slice(0, 120) + '</p></div>';
+});</script>
 </body>
 </html>

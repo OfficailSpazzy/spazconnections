@@ -150,6 +150,23 @@
   <button class="btn ghost sm" id="discardBtn" type="button">Discard</button>
   <button class="btn hi sm" id="saveBtn" type="button">Save</button>
 </div>
-<script type="module">import("/js/dashboard.js?t=" + Date.now());</script>
+<script>
+// If something breaks while the dashboard is starting, show the error (with Retry) instead of a blank page.
+(function () {
+  function fail(msg) {
+    var app = document.getElementById("app"), gate = document.getElementById("gate");
+    if (!gate || (app && !app.hidden)) return;
+    gate.innerHTML = '<div style="max-width:420px;margin:60px auto;padding:0 20px;text-align:center;font:15px/1.5 Inter,system-ui,sans-serif"><b style="font-size:18px">Your dashboard hit a snag</b><p style="opacity:.7;margin:6px 0 16px">Tap Retry. If it keeps happening, send a screenshot of this.</p><button onclick="location.reload()" style="height:44px;padding:0 22px;border-radius:12px;border:0;background:#111;color:#fff;font:600 15px inherit">Retry</button><p style="opacity:.45;font-size:12px;margin-top:14px">' + String(msg || "").replace(/[<>&]/g, "").slice(0, 160) + '</p></div>';
+  }
+  addEventListener("error", function (e) { fail(e.message); });
+  addEventListener("unhandledrejection", function (e) { fail(e.reason && e.reason.message); });
+})();
+</script>
+<script type="module">import("/js/dashboard.js?t=" + Date.now()).catch((e) => {
+  // If the page code can't load (weak signal or an error), say so instead of spinning forever.
+  const box = document.getElementById("gate") || document.body;
+  box.hidden = false;
+  box.innerHTML = '<div style="max-width:420px;margin:60px auto;padding:0 20px;text-align:center;font:15px/1.5 Inter,system-ui,sans-serif"><b style="font-size:18px">Couldn\'t load this page</b><p style="opacity:.7;margin:6px 0 16px">Check your connection and try again.</p><button onclick="location.reload()" style="height:44px;padding:0 22px;border-radius:12px;border:0;background:#111;color:#fff;font:600 15px inherit">Retry</button><p style="opacity:.45;font-size:12px;margin-top:14px">' + String((e && e.message) || "").replace(/[<>&]/g, "").slice(0, 120) + '</p></div>';
+});</script>
 </body>
 </html>
