@@ -13,7 +13,7 @@ export const UPDATES = [
       ["🪟", "Cards", "Put your profile on a glass, neon, rainbow or aurora panel, with 3D tilt."],
       ["🔘", "Button styles", "Glass, 3D, neon, brutal, holographic and more, plus hover effects and app-colored logos."],
       ["🌌", "Animated backgrounds", "Starfield, matrix, synthwave, aurora, lava lamp, hyperspace, waves and more, or a two-color gradient."],
-      ["✨", "Cursor trails", "Custom emoji cursors and trails that follow your mouse or finger."],
+      ["✨", "Cursor trails", "Smooth trails that follow your mouse or finger: glowing lines (ribbon, neon, rainbow, comet, electric, snake), particles (sparkles, stardust, bubbles, smoke, fire, pixels, ripples, echo) or emoji, in 3 sizes. Plus custom emoji cursors and a preview pad."],
       ["🎬", "Entrance animations", "Your page can fade, bounce, flip or cascade in when someone opens it."],
       ["🚪", "Enter screen and tab title", "A \"click to enter\" screen (so music plays with sound) and an animated browser tab title."],
       ["👁", "View counter", "Show how many people have viewed your page."]

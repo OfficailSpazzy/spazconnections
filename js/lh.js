@@ -1,6 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=4";
+import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=5";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
@@ -94,7 +94,7 @@ export const PRESETS = {
 // (Your photos, banner, background image, enter screen, view counter and profile details are kept.)
 export const PRESET_RESET = ["font", "shape", "fx", "fxDensity", "fxEmoji", "frame", "frameEmoji", "ring", "ringEmoji", "btnFx", "fxColor",
   "nameFont", "nameFx", "nameC1", "nameC2", "bioFx", "avShape", "avSize", "avFx", "card", "cardOp", "tilt", "btnStyle", "btnHover", "brandIcons", "align",
-  "bg2", "bgAngle", "bgFx", "cursor", "cursorEmoji", "trail", "intro", "tabFx", "palette", "pal1", "pal2", "pal3", "palTint"];
+  "bg2", "bgAngle", "bgFx", "cursor", "cursorEmoji", "trail", "trailSize", "intro", "tabFx", "palette", "pal1", "pal2", "pal3", "palTint"];
 
 export const DEFAULT_THEME = { preset: "midnight", font: "inter", shape: "soft", custom: null };
 

@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
-} from "/js/lh.js?v=35";
+} from "/js/lh.js?v=36";
 import { mountSession } from "/js/session.js";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo } from "/js/extras.js?v=4";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES } from "/js/extras.js?v=5";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -910,7 +910,9 @@ function effectsExtrasHtml() {
   return '<div class="block"><p class="sec">Background pattern</p>' + splitBtns(BG_FX, "bgFx", "none") + "</div>"
     + '<div class="block"><p class="sec">Cursor</p><p class="sub-sec">Static</p><div class="opts">' + setBtns(CURSORS, "cursor", cur, "none") + "</div>"
     + (cur === "custom" ? '<div class="field" style="margin:12px 0 0"><label for="curEmoji">Your cursor emoji</label><input class="inp" id="curEmoji" maxlength="8" data-tset="cursorEmoji" placeholder="🦈" value="' + esc(t.cursorEmoji || "") + '"></div>' : "")
-    + '<p class="sub-sec anim">Animated trail</p><div class="opts">' + setBtns(TRAILS, "trail", t.trail, "none") + "</div>"
+    + '<p class="sub-sec anim">Animated trail</p><div class="opts">' + setBtns(TRAILS, "trail", t.trail, "none", (k) => k === "none") + "</div>"
+    + Object.entries(TRAIL_GROUPS).map(([g, label]) => '<p class="sub-sec small">' + label + '</p><div class="opts">' + setBtns(TRAILS, "trail", t.trail, "none", (k, v) => v.g === g) + "</div>").join("")
+    + (t.trail && t.trail !== "none" ? '<p class="sub-sec small">Trail size</p><div class="opts">' + setBtns(TRAIL_SIZES, "trailSize", t.trailSize, "m") + "</div>" : "")
     + '<p class="sub-sec">Preview</p><div class="cur-demo" id="curDemo" aria-label="Cursor preview"></div>'
     + '<p class="hint" style="margin-top:8px">Phones don\'t have a cursor, so this shows what visitors on a computer see. The trail also follows people\'s fingers on phones.</p></div>'
     + '<div class="block"><p class="sec">Entrance animation</p><p class="sub-sec anim">Animated</p><div class="opts">' + setBtns(INTROS, "intro", t.intro, "none") + "</div>"

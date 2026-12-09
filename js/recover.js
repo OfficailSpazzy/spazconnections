@@ -1,6 +1,6 @@
 // Account recovery: reset by email, find the account by username, or ask support for help.
 import { api } from "/js/server.js?v=2";
-import { esc } from "/js/lh.js?v=35";
+import { esc } from "/js/lh.js?v=36";
 
 const $ = (id) => document.getElementById(id);
 const params = new URLSearchParams(location.search);

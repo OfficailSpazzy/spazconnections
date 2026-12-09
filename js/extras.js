@@ -62,11 +62,19 @@ export const BG_FX = {
   bubbles: O("Bubbles", 1), lava: O("Lava lamp", 1), fireflies: O("Fireflies", 1), network: O("Particles", 1), rainbowbg: O("Rainbow", 1), scan: O("CRT scanlines", 1)
 };
 export const CURSORS = { none: "Normal", "✨": "✨", "🔥": "🔥", "💀": "💀", "👑": "👑", "🍀": "🍀", "💎": "💎", "⭐": "⭐", "🎮": "🎮", "🗡️": "🗡️", "🌸": "🌸", "👻": "👻", custom: "Your emoji" };
+// Cursor trails, drawn on a canvas so they're smooth. "line" = a glowing path, "particle" = little
+// bits that drift and fade, "emoji" = emoji. Colors come from Effect colors (or the glow color).
+export const TRAIL_GROUPS = { line: "Lines", particle: "Particles", emoji: "Emoji" };
 export const TRAILS = {
-  none: O("None", 1), sparkles: O("Sparkles", 1, { c: ["✨", "⭐", "✦"] }), stars: O("Stars", 1, { c: ["⭐", "🌟"] }), hearts: O("Hearts", 1, { c: ["💖", "💕", "💗"] }),
-  rainbow: O("Rainbow", 1), bubbles: O("Bubbles", 1), fire: O("Fire", 1, { c: ["🔥"] }), snow: O("Snow", 1, { c: ["❄️", "❅"] }), ghost: O("Ghost dots", 1),
-  money: O("Money", 1, { c: ["💸", "💵"] }), leaves: O("Leaves", 1, { c: ["🍃", "🌿"] }), cursor: O("Your cursor emoji", 1)
+  none: O("None", 1, { g: "" }),
+  ribbon: O("Ribbon", 1, { g: "line" }), neon: O("Neon", 1, { g: "line" }), rainbow: O("Rainbow", 1, { g: "line" }), comet: O("Comet", 1, { g: "line" }),
+  electric: O("Electric", 1, { g: "line" }), snake: O("Snake", 1, { g: "line" }),
+  sparkles: O("Sparkles", 1, { g: "particle" }), dust: O("Stardust", 1, { g: "particle" }), bubbles: O("Bubbles", 1, { g: "particle" }), smoke: O("Smoke", 1, { g: "particle" }),
+  fire: O("Fire", 1, { g: "particle" }), pixels: O("Pixels", 1, { g: "particle" }), ripples: O("Ripples", 1, { g: "particle" }), ghost: O("Echo", 1, { g: "particle" }),
+  hearts: O("Hearts", 1, { g: "emoji", c: ["💖", "💕", "💗"] }), stars: O("Stars", 1, { g: "emoji", c: ["⭐", "🌟"] }), snow: O("Snow", 1, { g: "emoji", c: ["❄️"] }),
+  money: O("Money", 1, { g: "emoji", c: ["💸", "💵"] }), leaves: O("Leaves", 1, { g: "emoji", c: ["🍃", "🌿"] }), cursor: O("Your cursor emoji", 1, { g: "emoji" })
 };
+export const TRAIL_SIZES = { s: "Small", m: "Medium", l: "Big" };
 export const INTROS = { none: O("None", 1), fade: O("Fade up", 1), zoom: O("Zoom", 1), slide: O("Slide in", 1), blur: O("Blur in", 1), flip: O("Flip", 1), bounce: O("Bounce", 1), cascade: O("Cascade", 1), drop: O("Drop", 1) };
 export const TAB_FX = { none: "Off", scroll: "Scrolling", typing: "Typing", blink: "Blinking" };
 export const BADGES = {
@@ -77,7 +85,7 @@ export const BADGES = {
   early: ["🌅", "Early supporter"], ghost: ["👻", "Lurker"], devil: ["😈", "Menace"], angel: ["😇", "Angel"], alien: ["👽", "Alien"], bot: ["🤖", "Bot"]
 };
 // The settings this module owns (so "reset" and saved designs know about them).
-export const EXTRA_KEYS = ["nameFont", "nameFx", "nameC1", "nameC2", "bioFx", "avShape", "avSize", "avFx", "card", "cardOp", "tilt", "btnStyle", "btnHover", "brandIcons", "align", "bg2", "bgAngle", "bgFx", "cursor", "cursorEmoji", "trail", "intro", "splash", "splashText", "tabFx", "showViews"];
+export const EXTRA_KEYS = ["nameFont", "nameFx", "nameC1", "nameC2", "bioFx", "avShape", "avSize", "avFx", "card", "cardOp", "tilt", "btnStyle", "btnHover", "brandIcons", "align", "bg2", "bgAngle", "bgFx", "cursor", "cursorEmoji", "trail", "trailSize", "intro", "splash", "splashText", "tabFx", "showViews"];
 
 const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v || "") ? v : d);
 const pick = (map, v, d) => (Object.prototype.hasOwnProperty.call(map, v) ? v : d);
@@ -309,39 +317,178 @@ function wireTilt(el) {
   el.addEventListener("pointerleave", () => { card.style.transform = ""; });
 }
 
+// ---- cursor trail engine (one canvas, smooth 60fps, sleeps when nothing is moving)
+const FIRE = ["#fff3b0", "#ffc300", "#ff7b00", "#ff3c00", "#b0101e"];
+function cursorChar(t) { return t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : ""; }
+function trailOpts(t, color) {
+  const pal = paletteOf(t);
+  const kind = pick(TRAILS, t.trail, "none");
+  const cur = cursorChar(t);
+  return {
+    kind, group: TRAILS[kind].g, size: { s: 0.7, m: 1, l: 1.45 }[t.trailSize] || 1,
+    cols: pal || [color || hex(t.fxColor, "#a78bfa")], pal,
+    chars: kind === "cursor" ? [cur || "✨"] : TRAILS[kind].c || null,
+    tint: pal && t.palTint ? tintFilter(pal[0]) : ""
+  };
+}
+function makeTrail(canvas) {
+  const ctx = canvas.getContext("2d");
+  let o = { kind: "none" }, pts = [], parts = [], snake = [], raf = 0, last = null, w = 0, h = 0, clip = null, hue = 0, lastSpawn = 0, ring = 0;
+  const fit = () => {
+    const r = canvas.getBoundingClientRect(), d = Math.min(2, devicePixelRatio || 1);
+    if (Math.round(r.width * d) !== canvas.width || Math.round(r.height * d) !== canvas.height) { canvas.width = Math.round(r.width * d); canvas.height = Math.round(r.height * d); }
+    w = r.width; h = r.height; ctx.setTransform(d, 0, 0, d, 0, 0);
+  };
+  const col = (i) => o.cols[((i % o.cols.length) + o.cols.length) % o.cols.length];
+  const rainbow = (i) => (o.pal ? col(i) : "hsl(" + ((hue + i * 14) % 360) + ",95%,62%)");
+  const P = (x, y, extra) => { if (parts.length < 320) parts.push(Object.assign({ x, y, vx: 0, vy: 0, age: 0, life: 700, r: 3, c: col(0) }, extra)); };
+  function spawn(x, y, dist) {
+    const S = o.size, k = o.kind, now = performance.now(), R = Math.random;
+    const n = Math.min(4, Math.max(1, Math.round(dist / 14)));
+    if (k === "sparkles") for (let i = 0; i < n; i++) P(x + (R() - 0.5) * 10, y + (R() - 0.5) * 10, { vx: (R() - 0.5) * 0.06, vy: (R() - 0.5) * 0.06, life: 650 + R() * 300, r: (3 + R() * 4) * S, c: col(i), rot: R() * 3 });
+    else if (k === "dust") for (let i = 0; i < n + 1; i++) P(x + (R() - 0.5) * 8, y + (R() - 0.5) * 8, { vx: (R() - 0.5) * 0.04, vy: 0.02 + R() * 0.04, life: 900 + R() * 500, r: (0.8 + R() * 1.6) * S, c: col(i) });
+    else if (k === "bubbles") { if (now - lastSpawn > 70) { lastSpawn = now; P(x, y, { vx: (R() - 0.5) * 0.03, vy: -0.05 - R() * 0.04, life: 1300, r: (4 + R() * 7) * S, c: col((R() * 3) | 0), ph: R() * 6 }); } }
+    else if (k === "smoke") { if (now - lastSpawn > 40) { lastSpawn = now; P(x, y, { vx: (R() - 0.5) * 0.03, vy: -0.03, life: 1200, r: 6 * S, grow: 0.025 * S, c: col(0) }); } }
+    else if (k === "fire") for (let i = 0; i < n + 1; i++) P(x + (R() - 0.5) * 6, y, { vx: (R() - 0.5) * 0.05, vy: -0.06 - R() * 0.07, life: 500 + R() * 350, r: (4 + R() * 5) * S, fire: true });
+    else if (k === "pixels") for (let i = 0; i < n; i++) { const g = 6 * S; P(Math.round((x + (R() - 0.5) * 18) / g) * g, Math.round((y + (R() - 0.5) * 18) / g) * g, { life: 500 + R() * 300, r: g, c: col((R() * 3) | 0) }); }
+    else if (k === "ripples") { if (now - lastSpawn > 110) { lastSpawn = now; P(x, y, { life: 800, r: 3, grow: 0.055 * S, c: col(ring++) }); } }
+    else if (k === "ghost") { if (now - lastSpawn > 30) { lastSpawn = now; P(x, y, { life: 500, r: 7 * S, c: col(0) }); } }
+    else if (o.group === "emoji" && o.chars) { if (now - lastSpawn > 95) { lastSpawn = now; P(x, y, { vx: (R() - 0.5) * 0.04, vy: 0.035, life: 850, r: 17 * S, ch: o.chars[(R() * o.chars.length) | 0], rot: (R() - 0.5) * 0.6 }); } }
+  }
+  function star(x, y, r) { ctx.beginPath(); for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4, rr = i % 2 ? r * 0.32 : r; ctx.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } ctx.closePath(); ctx.fill(); }
+  function drawLine(now) {
+    const S = o.size, life = (k0 => (k0 === "electric" ? 420 : 650))(o.kind) * (0.8 + S * 0.2), k = o.kind;
+    pts = pts.filter((p) => now - p.t < life);
+    if (pts.length < 2) return;
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    for (let i = 1; i < pts.length; i++) {
+      const a = pts[i - 1], b = pts[i], f = 1 - (now - b.t) / life;
+      if (f <= 0) continue;
+      let ax = a.x, ay = a.y, bx = b.x, by = b.y;
+      if (k === "electric") { const j = 5 * S; ax += (Math.random() - 0.5) * j; ay += (Math.random() - 0.5) * j; bx += (Math.random() - 0.5) * j; by += (Math.random() - 0.5) * j; }
+      const c = k === "rainbow" ? rainbow(i) : col(0);
+      const width = (k === "comet" ? 8 : k === "electric" ? 3 : k === "neon" ? 5 : 7) * S * (k === "electric" ? 1 : 0.25 + f * 0.75);
+      ctx.globalAlpha = k === "electric" ? f * (0.6 + Math.random() * 0.4) : f;
+      ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.5, width);
+      if (k === "neon" || k === "electric" || k === "comet") { ctx.shadowBlur = 14 * S; ctx.shadowColor = c; }
+      ctx.beginPath(); ctx.moveTo(ax, ay); ctx.lineTo(bx, by); ctx.stroke();
+      if (k === "electric") { ctx.shadowBlur = 0; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1; ctx.stroke(); }
+      if (k === "neon") { ctx.shadowBlur = 0; ctx.strokeStyle = "#fff"; ctx.globalAlpha = f * 0.9; ctx.lineWidth = Math.max(0.6, width * 0.4); ctx.stroke(); }
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    if (k === "comet") { const p = pts[pts.length - 1], f = 1 - (now - p.t) / life; ctx.globalAlpha = f; ctx.fillStyle = "#fff"; ctx.shadowBlur = 18 * S; ctx.shadowColor = col(0); ctx.beginPath(); ctx.arc(p.x, p.y, 4.5 * S, 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
+  }
+  function drawSnake(now) {
+    if (!last) return false;
+    const N = 18;
+    if (snake.length !== N) snake = Array.from({ length: N }, () => ({ x: last.x, y: last.y }));
+    let moving = false;
+    snake.forEach((s, i) => {
+      const tgt = i ? snake[i - 1] : last, k = 0.38;
+      const dx = tgt.x - s.x, dy = tgt.y - s.y;
+      if (Math.abs(dx) + Math.abs(dy) > 0.3) moving = true;
+      s.x += dx * k; s.y += dy * k;
+    });
+    for (let i = N - 1; i >= 0; i--) {
+      const s = snake[i], f = 1 - i / N;
+      ctx.globalAlpha = 0.25 + f * 0.75; ctx.fillStyle = o.pal ? col(i % 3) : col(0);
+      ctx.shadowBlur = 8 * o.size; ctx.shadowColor = ctx.fillStyle;
+      ctx.beginPath(); ctx.arc(s.x, s.y, (2 + f * 5) * o.size, 0, 7); ctx.fill();
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+    return moving || now - last.t < 300;
+  }
+  function drawParts(dt) {
+    parts = parts.filter((p) => (p.age += dt) < p.life);
+    for (const p of parts) {
+      const f = 1 - p.age / p.life;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.grow) p.r += p.grow * dt;
+      const k = o.kind;
+      if (p.ch) {
+        ctx.save(); ctx.globalAlpha = f; ctx.translate(p.x, p.y + (1 - f) * 10); ctx.rotate(p.rot * (1 - f));
+        if (o.tint) ctx.filter = o.tint;
+        ctx.font = Math.round(p.r) + "px system-ui,'Apple Color Emoji','Segoe UI Emoji',sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+        ctx.fillText(p.ch, 0, 0); ctx.restore(); continue;
+      }
+      if (p.fire) {
+        ctx.globalCompositeOperation = "lighter";
+        const fc = o.pal ? col(Math.floor((1 - f) * 3)) : FIRE[Math.min(FIRE.length - 1, Math.floor((1 - f) * FIRE.length))];
+        ctx.globalAlpha = f * 0.9; ctx.fillStyle = fc; ctx.beginPath(); ctx.arc(p.x, p.y, Math.max(0.3, p.r * f), 0, 7); ctx.fill();
+        ctx.globalCompositeOperation = "source-over"; continue;
+      }
+      ctx.globalAlpha = k === "smoke" ? f * 0.35 : f;
+      ctx.fillStyle = ctx.strokeStyle = p.c;
+      if (k === "sparkles") { ctx.shadowBlur = 10; ctx.shadowColor = p.c; star(p.x, p.y, p.r * (0.6 + 0.4 * Math.sin(p.age / 60 + p.rot))); ctx.shadowBlur = 0; }
+      else if (k === "dust") { ctx.shadowBlur = 6; ctx.shadowColor = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+      else if (k === "bubbles") { ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(p.x + Math.sin(p.age / 180 + p.ph) * 4, p.y, p.r, 0, 7); ctx.stroke(); ctx.globalAlpha = f * 0.5; ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(p.x + Math.sin(p.age / 180 + p.ph) * 4 - p.r * 0.35, p.y - p.r * 0.35, p.r * 0.22, 0, 7); ctx.fill(); }
+      else if (k === "smoke") { const g = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, p.r); g.addColorStop(0, p.c); g.addColorStop(1, "transparent"); ctx.fillStyle = g; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.fill(); }
+      else if (k === "pixels") { ctx.fillRect(p.x - p.r / 2, p.y - p.r / 2, p.r - 1, p.r - 1); }
+      else if (k === "ripples") { ctx.lineWidth = 2 * o.size * f; ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, 7); ctx.stroke(); }
+      else if (k === "ghost") { ctx.globalAlpha = f * 0.45; ctx.shadowBlur = 10; ctx.shadowColor = p.c; ctx.beginPath(); ctx.arc(p.x, p.y, p.r * (0.6 + 0.4 * f), 0, 7); ctx.fill(); ctx.shadowBlur = 0; }
+    }
+    ctx.globalAlpha = 1;
+  }
+  let prev = 0;
+  const frame = (now) => {
+    raf = 0;
+    if (!canvas.isConnected) return;
+    const dt = Math.min(50, prev ? now - prev : 16); prev = now;
+    fit(); ctx.clearRect(0, 0, w, h);
+    hue = (hue + dt * 0.12) % 360;
+    ctx.save();
+    if (clip) { const r = clip(); ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip(); }
+    let busy = false;
+    if (o.group === "line" && o.kind !== "snake") { drawLine(now); busy = pts.length > 1; }
+    if (o.kind === "snake") busy = drawSnake(now);
+    drawParts(dt); busy = busy || parts.length > 0;
+    ctx.restore();
+    if (busy) raf = requestAnimationFrame(frame); else { prev = 0; ctx.clearRect(0, 0, w, h); }
+  };
+  return {
+    set(opts, clipFn) { o = opts; clip = clipFn || null; pts = []; parts = []; snake = []; },
+    add(x, y) {
+      if (o.kind === "none" || noMotion()) return;
+      const now = performance.now();
+      const dist = last ? Math.hypot(x - last.x, y - last.y) : 0;
+      last = { x, y, t: now };
+      if (o.group === "line") pts.push({ x, y, t: now });
+      spawn(x, y, dist);
+      if (!raf) raf = requestAnimationFrame(frame);
+    },
+    tap(x, y) { if (o.kind === "ripples") { lastSpawn = 0; this.add(x, y); } else this.add(x, y); }
+  };
+}
+// One full-screen trail canvas shared by the page (and the dashboard preview, clipped to the phone).
+let screenTrail = null;
+function getScreenTrail() {
+  let c = document.getElementById("trailCanvas");
+  if (!c) {
+    c = document.createElement("canvas");
+    c.id = "trailCanvas";
+    c.setAttribute("aria-hidden", "true");
+    c.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;pointer-events:none;z-index:9999";
+    document.body.appendChild(c);
+    screenTrail = makeTrail(c);
+  }
+  return screenTrail;
+}
 // Custom cursor + trail. On phones the trail follows your finger.
 function wireCursor(el, t, preview) {
-  const cur = t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : "";
+  const cur = cursorChar(t);
   el.style.cursor = cur ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><text x="2" y="24" font-size="24">' + cur + "</text></svg>") + '") 4 4, auto' : "";
-  if (el._trailOff) el._trailOff();
+  if (el._trailOff) { el._trailOff(); el._trailOff = null; }
   const tr = pick(TRAILS, t.trail, "none");
   if (tr === "none" || noMotion()) return;
-  const host = preview ? el : document.body;
-  const chars = tr === "cursor" ? (cur ? [cur] : ["✨"]) : TRAILS[tr].c;
-  let last = 0, hue = 0;
-  const spawn = (x, y) => {
-    const now = performance.now();
-    if (now - last < (chars ? 45 : 16)) return;
-    last = now;
-    const s = document.createElement("i");
-    s.className = "trail t-" + tr;
-    if (preview) { const r = el.getBoundingClientRect(); x = x - r.left + el.scrollLeft; y = y - r.top + el.scrollTop; s.classList.add("in"); }
-    s.style.left = x + "px"; s.style.top = y + "px";
-    if (chars) s.textContent = chars[(Math.random() * chars.length) | 0];
-    const pal = paletteOf(t);
-    if (tr === "rainbow") {
-      if (pal) { hue = (hue + 1) % 3; s.style.background = pal[hue]; s.style.color = pal[hue]; s.classList.add("pal"); }
-      else { hue = (hue + 18) % 360; s.style.background = "hsl(" + hue + ",95%,60%)"; }
-    }
-    if (pal && chars && t.palTint) { s.classList.add("tint"); s.style.setProperty("--tint", tintFilter(pal[0])); }
-    s.style.setProperty("--dx", ((Math.random() - 0.5) * 40).toFixed(0) + "px");
-    host.appendChild(s);
-    setTimeout(() => s.remove(), 900);
-  };
-  const mv = (e) => { const p = e.touches ? e.touches[0] : e; if (p) spawn(p.clientX, p.clientY); };
+  const eng = getScreenTrail();
+  eng.set(trailOpts(t, getComputedStyle(el).getPropertyValue("--fxc").trim()), preview ? () => el.getBoundingClientRect() : null);
+  const mv = (e) => { if (e.pointerType === "touch") return; eng.add(e.clientX, e.clientY); };
+  const tm = (e) => { const p = e.touches && e.touches[0]; if (p) eng.add(p.clientX, p.clientY); };
+  const dn = (e) => eng.tap(e.clientX, e.clientY);
   el.addEventListener("pointermove", mv, { passive: true });
-  el.addEventListener("touchmove", mv, { passive: true });
-  el._trailOff = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("touchmove", mv); };
+  el.addEventListener("touchmove", tm, { passive: true });
+  el.addEventListener("pointerdown", dn, { passive: true });
+  el._trailOff = () => { el.removeEventListener("pointermove", mv); el.removeEventListener("touchmove", tm); el.removeEventListener("pointerdown", dn); };
 }
 
 // ---- cursor preview pad for the dashboard (phones have no mouse cursor to see)
@@ -350,50 +497,28 @@ const ARROW = '<svg viewBox="0 0 24 24" width="22" height="22"><path d="M4 2l15 
 export function cursorDemo(box, t) {
   if (!box) return;
   if (box._stop) box._stop();
-  const cur = t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : "";
-  const tr = pick(TRAILS, t.trail, "none");
-  const pal = paletteOf(t);
-  box.innerHTML = '<span class="cd-cur">' + (cur ? '<b>' + esc(cur) + "</b>" : ARROW) + '</span><span class="cd-hint">Drag your finger here</span>';
-  box.style.setProperty("--fxc", pal ? pal[0] : hex(t.fxColor, "#a78bfa"));
+  const cur = cursorChar(t);
+  box.innerHTML = '<canvas class="cd-cv"></canvas><span class="cd-cur">' + (cur ? "<b>" + esc(cur) + "</b>" : ARROW) + '</span><span class="cd-hint">Drag your finger here</span>';
   const ce = box.querySelector(".cd-cur"), hint = box.querySelector(".cd-hint");
-  const chars = tr === "cursor" ? (cur ? [cur] : ["✨"]) : tr !== "none" ? TRAILS[tr].c : null;
-  let last = 0, hue = 0, manual = 0, raf = 0, a = 0;
-  const spawn = (x, y) => {
-    if (tr === "none") return;
-    const now = performance.now();
-    if (now - last < (chars ? 45 : 16)) return;
-    last = now;
-    const s = document.createElement("i");
-    s.className = "trail in t-" + tr;
-    s.style.left = x + "px"; s.style.top = y + "px";
-    if (chars) s.textContent = chars[(Math.random() * chars.length) | 0];
-    if (tr === "rainbow") {
-      if (pal) { hue = (hue + 1) % 3; s.style.background = pal[hue]; s.style.color = pal[hue]; s.classList.add("pal"); }
-      else { hue = (hue + 18) % 360; s.style.background = "hsl(" + hue + ",95%,60%)"; }
-    }
-    if (pal && chars && t.palTint) { s.classList.add("tint"); s.style.setProperty("--tint", tintFilter(pal[0])); }
-    s.style.setProperty("--dx", ((Math.random() - 0.5) * 40).toFixed(0) + "px");
-    box.appendChild(s);
-    setTimeout(() => s.remove(), 900);
-  };
-  const place = (x, y) => { ce.style.transform = "translate(" + x + "px," + y + "px)"; spawn(x + 6, y + 6); };
+  const eng = makeTrail(box.querySelector("canvas"));
+  eng.set(trailOpts(t));
+  let manual = -1e9, raf = 0, a = 0;
+  const place = (x, y, tap) => { ce.style.transform = "translate(" + (x - 4) + "px," + (y - 4) + "px)"; tap ? eng.tap(x, y) : eng.add(x, y); };
   const loop = () => {
     if (!box.isConnected) return;
     raf = requestAnimationFrame(loop);
     if (performance.now() - manual < 2500) return;
     const w = box.clientWidth, h = box.clientHeight;
-    a += noMotion() ? 0 : 0.022;
-    place(w / 2 + Math.sin(a) * (w * 0.36) - 6, h / 2 + Math.sin(a * 2) * (h * 0.3) - 6);
+    a += 0.024;
+    place(w / 2 + Math.sin(a) * (w * 0.36), h / 2 + Math.sin(a * 2) * (h * 0.3));
   };
-  const move = (e) => {
-    const r = box.getBoundingClientRect();
-    manual = performance.now(); hint.style.opacity = "0";
-    place(e.clientX - r.left - 6, e.clientY - r.top - 6);
-  };
-  box.addEventListener("pointerdown", move);
+  const xy = (e) => { const r = box.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+  const down = (e) => { manual = performance.now(); hint.style.opacity = "0"; const [x, y] = xy(e); place(x, y, true); };
+  const move = (e) => { manual = performance.now(); hint.style.opacity = "0"; const [x, y] = xy(e); place(x, y); };
+  box.addEventListener("pointerdown", down);
   box.addEventListener("pointermove", move);
   raf = requestAnimationFrame(loop);
-  box._stop = () => { cancelAnimationFrame(raf); box.removeEventListener("pointerdown", move); box.removeEventListener("pointermove", move); };
+  box._stop = () => { cancelAnimationFrame(raf); box.removeEventListener("pointerdown", down); box.removeEventListener("pointermove", move); };
 }
 
 // ---- only on the real public page
