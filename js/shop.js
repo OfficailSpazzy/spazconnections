@@ -1,7 +1,7 @@
 import { mountSession } from "/js/session.js";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner } from "/js/lh.js?v=30";
-import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=8";
+import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";
 
@@ -45,10 +45,17 @@ function badge(p) {
   if (!forSale(p)) return '<span class="badge">Coming soon</span>';
   return "";
 }
+// An item's categories (tags). Older items have one plain category.
+function catsOf(p) {
+  const list = Array.isArray(p.categories) ? p.categories : String(p.category || "").split(",");
+  const out = [];
+  for (const c of list) { const t = String(c || "").trim(); if (t && !out.some((o) => o.toLowerCase() === t.toLowerCase())) out.push(t); }
+  return out;
+}
 function card(p, tag) {
   tag = tag || "button";
   return "<" + tag + (tag === "button" ? ' type="button"' : "") + ' class="prod' + (p.hidden && editMode ? " is-hidden" : "") + '" data-id="' + esc(p._id || "") + '"><div class="img">' + img(p) + badge(p) + '</div><div class="body">'
-    + (p.category ? '<span class="cat">' + esc(p.category) + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + priceLabel(p) + "</span></div></" + tag + ">";
+    + (catsOf(p).length ? '<span class="cat">' + catsOf(p).slice(0, 2).map(esc).join(" · ") + (catsOf(p).length > 2 ? " +" + (catsOf(p).length - 2) : "") + "</span>" : "") + '<span class="nm">' + esc(p.name || "New item") + '</span><span class="pr">' + priceLabel(p) + "</span></div></" + tag + ">";
 }
 
 // ---- Filters: category, sort, search, in stock only (remembered on this device)
@@ -59,14 +66,14 @@ const SORTS = { featured: "Featured", low: "Price: low to high", high: "Price: h
 const visible = () => items.filter((p) => editMode || !p.hidden);
 function categories() {
   const counts = new Map();
-  for (const p of visible()) if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+  for (const p of visible()) for (const c of catsOf(p)) counts.set(c, (counts.get(c) || 0) + 1);
   return counts;
 }
 function filtered() {
   const q = query.trim().toLowerCase();
-  let list = visible().filter((p) => (cat === "All" || p.category === cat)
+  let list = visible().filter((p) => (cat === "All" || catsOf(p).includes(cat))
     && (!inStock || !p.soldOut)
-    && (!q || [p.name, p.category, p.description].some((t) => String(t || "").toLowerCase().includes(q))));
+    && (!q || [p.name, catsOf(p).join(" "), p.description].some((t) => String(t || "").toLowerCase().includes(q))));
   const price = (p) => +p.price || 0;
   if (sortBy === "low") list = list.slice().sort((a, b) => price(a) - price(b));
   else if (sortBy === "high") list = list.slice().sort((a, b) => price(b) - price(a));
@@ -131,7 +138,7 @@ function openProduct(p) {
   const m = document.createElement("div");
   m.className = "modal";
   m.innerHTML = '<div class="sheet" role="dialog" aria-label="' + esc(p.name) + '"><button class="x" type="button" aria-label="Close">✕</button><div class="big">' + galleryHtml(p) + '</div><div class="info">'
-    + (p.category ? '<span class="hint">' + esc(p.category) + "</span>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr" data-price></div>'
+    + (catsOf(p).length ? '<div class="tags">' + catsOf(p).map((c) => '<button type="button" class="tag" data-tag="' + esc(c) + '">' + esc(c) + "</button>").join("") + "</div>" : "") + "<h2>" + esc(p.name) + '</h2><div class="pr" data-price></div>'
     + (opts.length ? '<div class="opts-pick" role="radiogroup" aria-label="Options">' + opts.map((o) => '<button type="button" class="opt-chip" role="radio" data-opt="' + esc(o.id) + '"' + (o.soldOut ? ' data-out="1"' : "") + ">" + esc(o.name) + "</button>").join("") + "</div>" : "")
     + (p.description ? '<p class="desc">' + esc(p.description) + "</p>" : "")
     + '<div data-buyarea></div></div></div>';
@@ -154,6 +161,8 @@ function openProduct(p) {
   document.addEventListener("keydown", esc_);
   m.addEventListener("click", async (e) => {
     if (e.target === m || e.target.closest(".x")) return close();
+    const tg = e.target.closest("[data-tag]");
+    if (tg) { cat = tg.dataset.tag; close(); render(); return document.getElementById("filters").scrollIntoView({ behavior: "smooth" }); }
     const oc = e.target.closest("[data-opt]");
     if (oc) { pick = opts.find((o) => o.id === oc.dataset.opt); return show(); }
     const b = e.target.closest("[data-buy]");
@@ -183,9 +192,9 @@ function manageCategories() {
   m.className = "modal";
   const draw = () => {
     const counts = new Map();
-    for (const p of items) if (p.category) counts.set(p.category, (counts.get(p.category) || 0) + 1);
+    for (const p of items) for (const c of catsOf(p)) counts.set(c, (counts.get(c) || 0) + 1);
     m.innerHTML = '<div class="sheet small" role="dialog" aria-label="Manage categories"><button class="x" type="button" aria-label="Close">✕</button><div class="info">'
-      + "<h2>Categories</h2><p class=\"note\" style=\"text-align:left\">Categories come from your items. To add a new one, type it in an item's Category box.</p>"
+      + "<h2>Categories</h2><p class=\"note\" style=\"text-align:left\">Categories come from your items. An item can be in more than one. To add one, open an item and add it under Categories.</p>"
       + (counts.size ? '<div class="catlist">' + [...counts].map(([c, n]) => '<div class="catrow" data-c="' + esc(c) + '"><input class="inp" value="' + esc(c) + '" maxlength="30" aria-label="Category name"><span class="n">' + n + (n === 1 ? " item" : " items") + '</span><button type="button" class="btn sm ghost" data-cat="rename">Rename</button><button type="button" class="btn sm warn" data-cat="remove">Remove</button></div>').join("") + "</div>"
         : '<p class="note">No categories yet.</p>')
       + '<p class="ed-status" aria-live="polite"></p></div></div>';
@@ -200,15 +209,17 @@ function manageCategories() {
     const row = b.closest(".catrow"), from = row.dataset.c;
     const to = b.dataset.cat === "remove" ? "" : row.querySelector("input").value.trim().slice(0, 30);
     if (b.dataset.cat === "rename" && (!to || to === from)) return;
-    if (b.dataset.cat === "remove" && !confirm("Remove the \"" + from + "\" category? Its items stay in the shop, just without a category.")) return;
+    if (b.dataset.cat === "remove" && !confirm("Remove the \"" + from + "\" category? Its items stay in the shop, just without this category.")) return;
     const st = m.querySelector(".ed-status");
-    const hit = items.filter((p) => p.category === from);
+    const hit = items.filter((p) => catsOf(p).includes(from));
     m.querySelectorAll("button").forEach((x) => (x.disabled = true));
     let done = 0;
     try {
       for (const p of hit) {
         st.textContent = "Updating " + (++done) + " of " + hit.length + "…";
-        const body = Object.assign({}, p, { category: to });
+        // Swap or drop just this one tag; an item that already has the new name keeps it once.
+        const next = catsOf(p).map((c) => (c === from ? to : c)).filter(Boolean);
+        const body = Object.assign({}, p, { categories: next, category: next.join(", ") });
         delete body.gallery; delete body.image;
         const saved = await saveProduct(body);
         items[items.findIndex((x) => x._id === p._id)] = saved;
@@ -231,8 +242,9 @@ function openEditor(orig) {
   const refs = Array.isArray(d.mediaRefs) ? d.mediaRefs : [];
   d.gallery = galleryOf(d).map((g, i) => ({ url: g.url, type: g.type, ref: refs[i] || g.url }));
   if (isNew) d.sort = items.length ? Math.max(...items.map((x) => +x.sort || 0)) + 1 : 0;
+  d.categories = catsOf(d); d.category = d.categories.join(", ");
   const start = JSON.stringify(d);
-  const cats = [...new Set(items.map((x) => x.category).filter(Boolean))];
+  const allCats = () => { const s = []; for (const x of items) for (const c of catsOf(x)) if (!s.some((o) => o.toLowerCase() === c.toLowerCase())) s.push(c); return s; };
   const m = document.createElement("div");
   m.className = "modal";
   m.innerHTML = '<div class="sheet editor" role="dialog" aria-label="' + (isNew ? "Add item" : "Edit item") + '"><button class="x" type="button" aria-label="Close">✕</button>'
@@ -242,8 +254,11 @@ function openEditor(orig) {
     + (isNew ? "" : '<div class="ed-move"><button type="button" class="btn sm ghost" data-ed="left">← Move earlier</button><button type="button" class="btn sm ghost" data-ed="right">Move later →</button></div>')
     + '</div><form class="ed-form" novalidate><h2>' + (isNew ? "New item" : "Edit item") + "</h2>"
     + '<div class="field"><label for="eName">Name</label><input class="inp" id="eName" maxlength="80" required placeholder="e.g. Spaz Hoodie"></div>'
-    + '<div class="row2"><div class="field"><label for="ePrice">Price ($)</label><input class="inp" id="ePrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0 = Free"></div>'
-    + '<div class="field"><label for="eCat">Category</label><input class="inp" id="eCat" maxlength="30" list="eCats" placeholder="e.g. Merch"><datalist id="eCats">' + cats.map((c) => '<option value="' + esc(c) + '">').join("") + "</datalist></div></div>"
+    + '<div class="row2 one"><div class="field"><label for="ePrice">Price ($)</label><input class="inp" id="ePrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0 = Free"></div>'
+    + "</div>"
+    + '<div class="field ed-cats"><label for="eCat">Categories</label><div class="ed-tags"></div>'
+    + '<div class="ed-catadd"><input class="inp" id="eCat" maxlength="30" placeholder="Type a category, e.g. Hoodies" enterkeyhint="done" autocomplete="off"><button type="button" class="btn sm ghost" data-ct="add">Add</button></div>'
+    + '<div class="ed-sugg"></div></div>'
     + '<div class="field"><label for="eDesc">Description</label><textarea class="inp" id="eDesc" maxlength="1000" placeholder="Sizes, materials, what\'s included…"></textarea></div>'
     + '<details class="ed-more"' + (d.buyUrl || d.shopifyVariantId ? " open" : "") + '><summary>Checkout</summary>'
     + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
@@ -256,7 +271,7 @@ function openEditor(orig) {
     + (isNew ? "" : '<button type="button" class="btn warn" data-ed="delete">Delete</button>') + "</div></form></div>";
   document.body.appendChild(m);
   const $e = (id) => m.querySelector("#" + id);
-  const f = { name: "eName", price: "ePrice", category: "eCat", description: "eDesc", buyUrl: "eBuy", shopifyVariantId: "eShop" };
+  const f = { name: "eName", price: "ePrice", description: "eDesc", buyUrl: "eBuy", shopifyVariantId: "eShop" };
   for (const [k, id] of Object.entries(f)) $e(id).value = d[k] ?? "";
   $e("eSold").checked = !!d.soldOut; $e("eHide").checked = !!d.hidden;
   d.variants = (Array.isArray(d.variants) ? d.variants : []).map((v) => Object.assign({}, v));
@@ -291,7 +306,34 @@ function openEditor(orig) {
     else { const j = b.dataset.v === "up" ? i - 1 : i + 1; [d.variants[i], d.variants[j]] = [d.variants[j], d.variants[i]]; }
     drawVariants(); preview();
   });
-  const read = () => { for (const [k, id] of Object.entries(f)) d[k] = $e(id).value.trim(); d.soldOut = $e("eSold").checked; d.hidden = $e("eHide").checked; };
+  // Categories: tap a suggestion or type a new one; ✕ removes it from this item.
+  const drawCats = () => {
+    m.querySelector(".ed-tags").innerHTML = d.categories.length ? d.categories.map((c, i) => '<span class="tag on">' + esc(c) + '<button type="button" data-ct="del" data-i="' + i + '" aria-label="Remove ' + esc(c) + '">✕</button></span>').join("") : '<span class="hint">None yet. Add one or more.</span>';
+    const typed = $e("eCat").value.trim().toLowerCase();
+    const sugg = allCats().filter((c) => !d.categories.some((o) => o.toLowerCase() === c.toLowerCase()) && (!typed || c.toLowerCase().includes(typed)));
+    m.querySelector(".ed-sugg").innerHTML = sugg.length ? '<span class="hint">Tap to add:</span>' + sugg.map((c) => '<button type="button" class="tag" data-ct="pick" data-c="' + esc(c) + '">+ ' + esc(c) + "</button>").join("") : "";
+  };
+  const addCat = (name) => {
+    const t = String(name || "").replace(/[,<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+    if (!t) return;
+    if (d.categories.length >= 10) { err.textContent = "Up to 10 categories per item."; return; }
+    // Match an existing category's spelling so "hoodies" joins "Hoodies".
+    const same = allCats().find((c) => c.toLowerCase() === t.toLowerCase()) || t;
+    if (!d.categories.some((c) => c.toLowerCase() === same.toLowerCase())) d.categories.push(same);
+    $e("eCat").value = "";
+    drawCats(); preview();
+  };
+  m.querySelector(".ed-cats").addEventListener("click", (e) => {
+    const b = e.target.closest("[data-ct]");
+    if (!b) return;
+    e.preventDefault();
+    if (b.dataset.ct === "add") addCat($e("eCat").value);
+    else if (b.dataset.ct === "pick") addCat(b.dataset.c);
+    else if (b.dataset.ct === "del") { d.categories.splice(+b.dataset.i, 1); drawCats(); preview(); }
+  });
+  $e("eCat").addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === ",") { e.preventDefault(); addCat($e("eCat").value); } });
+  $e("eCat").addEventListener("input", () => { if ($e("eCat").value.includes(",")) addCat($e("eCat").value); else drawCats(); });
+  const read = () => { for (const [k, id] of Object.entries(f)) d[k] = $e(id).value.trim(); d.category = d.categories.join(", "); d.soldOut = $e("eSold").checked; d.hidden = $e("eHide").checked; };
   const preview = () => {
     read();
     m.querySelector(".ed-card").innerHTML = card(d, "div");
@@ -307,7 +349,7 @@ function openEditor(orig) {
       if (sel.options.length !== d.gallery.length + 1) sel.innerHTML = '<option value="">No photo</option>' + d.gallery.map((g, k) => '<option value="' + k + '"' + (v.media === k ? " selected" : "") + ">" + (g.type === "video" ? "Video " : "Photo ") + (k + 1) + "</option>").join("");
     });
   };
-  preview();
+  preview(); drawCats();
   m.querySelector(".ed-form").addEventListener("input", preview);
   const status = m.querySelector(".ed-status"), err = m.querySelector(".ed-err");
   const close = (force) => {
@@ -363,6 +405,7 @@ function openEditor(orig) {
   });
   m.querySelector(".ed-form").addEventListener("submit", async (e) => {
     e.preventDefault();
+    if ($e("eCat").value.trim()) addCat($e("eCat").value); // typed but not added yet
     read();
     if (!d.name) { err.textContent = "Give it a name first."; $e("eName").focus(); return; }
     if (d.buyUrl && !/^https:\/\//i.test(d.buyUrl)) { err.textContent = "The checkout link must start with https://"; $e("eBuy").focus(); return; }

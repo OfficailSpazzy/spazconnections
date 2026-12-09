@@ -19,7 +19,7 @@ export async function saveProduct(p) {
     price: Number.isFinite(+p.price) ? Math.max(0, Math.round(+p.price * 100) / 100) : 0,
     description: String(p.description || "").slice(0, 1000),
     image: String(p.image || ""),
-    category: String(p.category || "").slice(0, 30),
+    category: (Array.isArray(p.categories) ? p.categories.join(", ") : String(p.category || "")).slice(0, 200),
     buyUrl: String(p.buyUrl || "").trim(),
     soldOut: !!p.soldOut,
     hidden: !!p.hidden,

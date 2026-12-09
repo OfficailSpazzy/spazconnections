@@ -1,7 +1,7 @@
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=30";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=8";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=9";
 import { uploadImage } from "/js/upload.js?v=13";
 import { API_BASE, api } from "/js/server.js?v=2";
 import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=33";
@@ -280,7 +280,7 @@ function renderProducts() {
     const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
     const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !(p.buyUrl || p.shopifyVariantId) ? "Coming soon" : p.shopifyVariantId ? "Shopify" : "Checkout link"].filter(Boolean).join(" · ");
     return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline preload="metadata"></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
-      + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + (p.category ? " · " + esc(p.category) : "") + (state ? " · " + state : "") + "</small></div>"
+      + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + ((p.categories || []).length ? " · " + esc(p.categories.join(", ")) : p.category ? " · " + esc(p.category) : "") + (state ? " · " + state : "") + "</small></div>"
       + '<div class="acts"><button type="button" class="icon-btn" data-p="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="icon-btn" data-p="down" aria-label="Move down"' + (i < products.length - 1 ? "" : " disabled") + '>↓</button>'
       + '<button type="button" class="btn sm ghost" data-p="edit">Edit</button></div></div>';
   }).join("") : '<div class="empty-state">No products yet. Tap "Add product" to make your first one.</div>') + "</div>";
@@ -292,7 +292,7 @@ function editorHtml(p) {
     + '<div class="ed-img">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline autoplay loop></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">Add photos or videos</label><input id="pImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden><p class="hint" id="pImgS" style="margin-top:6px">' + n + (n === 1 ? " item" : " items") + ' in the gallery. Reorder or remove them on the <a href="/shop/" target="_blank" rel="noopener">shop page</a>.</p></div></div>'
     + '<div class="three"><div class="field"><label for="pName">Name</label><input class="inp" id="pName" maxlength="80" value="' + esc(p.name || "") + '"></div>'
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
-    + '<div class="field"><label for="pCat">Category</label><input class="inp" id="pCat" maxlength="30" placeholder="e.g. Merch" value="' + esc(p.category || "") + '"></div></div>'
+    + '<div class="field"><label for="pCat">Categories</label><input class="inp" id="pCat" maxlength="200" placeholder="e.g. Hoodies, Merch" value="' + esc((p.categories || [p.category]).filter(Boolean).join(", ")) + '"></div></div>'
     + '<div class="field"><label for="pDesc">Description</label><textarea class="inp" id="pDesc" maxlength="1000">' + esc(p.description || "") + "</textarea></div>"
     + '<div class="field"><label for="pShop">Shopify variant ID (optional)</label><input class="inp" id="pShop" inputmode="numeric" placeholder="Used once Shopify is connected" value="' + esc(p.shopifyVariantId || "") + '"></div>'
     + '<div class="field"><label for="pBuy">Checkout link (optional, private)</label><input class="inp" id="pBuy" placeholder="Stripe or PayPal link. Only approved members are sent here." value="' + esc(p.buyUrl || "") + '"></div>'
@@ -330,7 +330,7 @@ $("prodEdit").addEventListener("change", async (e) => {
   } catch (err) { $("pImgS").textContent = "Upload failed: " + (err && err.message ? err.message : "error"); }
 });
 function readEditor() {
-  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), shopifyVariantId: $("pShop").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked });
+  Object.assign(editing, { name: $("pName").value.trim(), price: $("pPrice").value, category: $("pCat").value.trim(), categories: $("pCat").value.split(",").map((c) => c.trim()).filter(Boolean), description: $("pDesc").value.trim(), buyUrl: $("pBuy").value.trim(), shopifyVariantId: $("pShop").value.trim(), soldOut: $("pSold").checked, hidden: $("pHide").checked });
 }
 $("prodEdit").addEventListener("click", async (e) => {
   const b = e.target.closest("[data-p]");

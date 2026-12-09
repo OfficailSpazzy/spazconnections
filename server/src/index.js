@@ -164,6 +164,16 @@ function cleanVariants(list) {
     shopifyVariantId: String(v.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80)
   })).filter((v) => v.name);
 }
+// Categories (tags): an item can be in several. Stored as one comma-separated text field.
+function catsOf(v) {
+  const list = Array.isArray(v) ? v : String(v || "").split(",");
+  const out = [], seen = new Set();
+  for (const c of list) {
+    const t = String(c || "").replace(/[,<>]/g, "").replace(/\s+/g, " ").trim().slice(0, 30);
+    if (t && !seen.has(t.toLowerCase())) { seen.add(t.toLowerCase()); out.push(t); }
+  }
+  return out.slice(0, 10);
+}
 const canBuy = (x, v) => !!((v && (v.buyUrl || v.shopifyVariantId)) || x.buyUrl || x.shopifyVariantId);
 // What an approved member sees: no checkout links, no Shopify IDs, short-lived image link.
 async function memberProduct(env, base, x) {
@@ -171,14 +181,14 @@ async function memberProduct(env, base, x) {
   const options = vs.map((v) => ({ id: v.id, name: v.name, price: v.price === null ? x.price : v.price, soldOut: !!(x.soldOut || v.soldOut), media: v.media, buyable: !x.soldOut && !v.soldOut && canBuy(x, v) }));
   const allOut = !!x.soldOut || (options.length > 0 && options.every((o) => o.soldOut));
   return {
-    _id: x._id, name: x.name, price: x.price, description: x.description, category: x.category,
+    _id: x._id, name: x.name, price: x.price, description: x.description, category: catsOf(x.category).join(", "), categories: catsOf(x.category),
     soldOut: allOut, buyable: options.length ? options.some((o) => o.buyable) : !x.soldOut && canBuy(x),
     options, gallery: await mediaList(env, base, x.image)
   };
 }
 // What the admin sees: everything, plus a viewable image link.
 async function adminProduct(env, base, x) {
-  return Object.assign({}, x, { variants: variantsOf(x), mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
+  return Object.assign({}, x, { categories: catsOf(x.category), variants: variantsOf(x), mediaRefs: refsOf(x.image), gallery: await mediaList(env, base, x.image) });
 }
 async function shopifyCheckout(env, variantId) {
   const gid = String(variantId).startsWith("gid://") ? variantId : "gid://shopify/ProductVariant/" + variantId;
@@ -330,7 +340,7 @@ async function route(req, env, url) {
       const x = body.product || {};
       const data = {
         name: String(x.name || "").slice(0, 80), price: Math.max(0, Math.round((+x.price || 0) * 100) / 100),
-        description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: String(x.category || "").slice(0, 30),
+        description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: catsOf(Array.isArray(x.categories) ? x.categories : x.category).join(", "),
         buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
         soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0,
         variants: JSON.stringify(cleanVariants(x.variants))
