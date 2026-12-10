@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
-} from "/js/lh.js?v=37";
-import { mountSession } from "/js/session.js?v=5";
+} from "/js/lh.js?v=38";
+import { mountSession } from "/js/session.js?v=6";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES } from "/js/extras.js?v=6";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES, COLOR_ITEMS, COLOR_BASE, LOCK_SKIP_DEFAULT } from "/js/extras.js?v=7";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -305,7 +305,6 @@ function lookHtml() {
   const shapes = Object.keys(SHAPES).map((k) => '<button type="button" class="opt" data-shape="' + k + '" aria-pressed="' + (t.shape === k) + '" style="border-radius:' + (k === "round" ? "999px" : SHAPES[k]) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
   const c = Object.assign({}, PRESETS[t.preset] || PRESETS.midnight, t.custom || {});
   const hex = (v, d) => (/^#[0-9a-f]{6}$/i.test(v) ? v : d);
-  const color = (k, label, d) => "<label>" + label + '<input type="color" data-color="' + k + '" value="' + hex(c[k], d) + '"></label>';
   const bgImg = t.bgImage && safeUrl(t.bgImage);
   const bgBlock = '<div class="block"><p class="sec">Background image</p><div class="av-row">'
     + (bgImg ? '<img class="cover-prev wide" src="' + esc(bgImg) + '" alt="">' : '<div class="cover-prev wide"></div>')
@@ -315,16 +314,41 @@ function lookHtml() {
     + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
     + "</div>";
   return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
-    + '<div class="block"><p class="sec">Colors</p><div class="colors">'
-    + color("bg", "Background", "#0f0f17") + color("text", "Text", "#ffffff") + color("btn", "Buttons", "#1e1e2e") + color("btnText", "Button text", "#ffffff")
-    + "</div>"
-    + '<label class="toggle">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
+    + colorsBlock(c)
     + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
     + styleExtrasHtml();
 }
 
+// ---- Colors: every part of the page. "Pick each" gives each thing its own color;
+// "Lock to one color" makes everything one color, minus anything you untick.
+const LOCK_SWATCHES = ["#ffffff", "#000000", "#ff3d77", "#ff7a00", "#ffd60a", "#39ff14", "#22d3ee", "#3b82f6", "#7c5cff", "#ff71ce", "#c1121f", "#a3a3a3"];
+function colorsState() { const cs = draft.theme.colors || {}; return { lock: tHex(cs.lock, ""), last: tHex(cs.last, ""), skip: Array.isArray(cs.skip) ? cs.skip : LOCK_SKIP_DEFAULT.slice(), c: Object.assign({}, cs.c || {}) }; }
+function setColors(cs) { draft.theme = Object.assign({}, draft.theme, { colors: cs }); }
+function colorsBlock(c) {
+  const cs = colorsState(), locked = !!cs.lock, skip = new Set(cs.skip);
+  const fallback = { bg: "#0f0f17", text: "#ffffff", btn: "#1e1e2e", btnText: "#ffffff" };
+  const ownVal = (k) => COLOR_BASE[k] ? tHex(c[k], fallback[k]) : tHex(cs.c[k], "");
+  const groups = COLOR_ITEMS.map(([g, list]) => '<p class="sub-sec">' + esc(g) + "</p>" + list.map(([k, label]) => {
+    const inLock = locked && !skip.has(k), v = ownVal(k), isSet = !!v;
+    const pickBox = '<input type="color" data-ccown="' + k + '" value="' + (v || tHex(c.text, "#ffffff")) + '" aria-label="' + esc(label) + ' color">';
+    const right = inLock ? '<span class="cc-lockdot" style="background:' + cs.lock + '" title="Uses the lock color"></span>'
+      : (isSet || COLOR_BASE[k] ? pickBox + (COLOR_BASE[k] ? "" : '<button type="button" class="cc-reset" data-ccreset="' + k + '" aria-label="Back to theme color">↺</button>')
+        : '<span class="cc-theme">Theme</span>' + pickBox);
+    return '<div class="cc-row' + (inLock ? " in" : "") + '">'
+      + (locked ? '<label class="cc-chk"><input type="checkbox" data-ccin="' + k + '"' + (inLock ? " checked" : "") + '><span>' + esc(label) + "</span></label>" : '<span class="cc-name">' + esc(label) + "</span>")
+      + '<span class="cc-r">' + right + "</span></div>";
+  }).join("")).join("");
+  return '<div class="block cc-block"><p class="sec">Colors</p>'
+    + '<div class="opts"><button type="button" class="opt" data-ccmode="each" aria-pressed="' + !locked + '">Pick each</button><button type="button" class="opt" data-ccmode="lock" aria-pressed="' + locked + '">🔒 Lock to one color</button></div>'
+    + (locked
+      ? '<div class="cc-lock"><label>Lock color<input type="color" data-cclock value="' + cs.lock + '"></label><div class="cc-sw">' + LOCK_SWATCHES.map((h) => '<button type="button" data-ccsw="' + h + '" style="background:' + h + '" aria-label="' + h + '"' + (h === cs.lock ? ' aria-pressed="true"' : "") + "></button>").join("") + "</div></div>"
+        + '<p class="hint" style="margin:10px 0 0">Everything ticked uses the lock color. Untick anything to give it its own color. If text and the thing behind it are both ticked, the text turns black or white so you can still read it. <button type="button" class="linkbtn" data-ccall="1">Tick all</button> · <button type="button" class="linkbtn" data-ccall="0">Untick all</button></p>'
+      : '<p class="hint" style="margin:10px 0 0">Give anything its own color. Things set to Theme use your theme\'s colors. <button type="button" class="linkbtn" data-ccclear="1">Reset all to theme</button></p>')
+    + '<div class="cc-list">' + groups + "</div>"
+    + '<label class="toggle" style="margin-top:12px">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>";
+}
 // Which keys don't move. Lists show those first under "Static", then the rest under "Animated".
 const staticSet = (map) => (map === FRAMES ? STATIC_FRAMES : map === RINGS ? STATIC_RINGS : new Set(["none"]));
 function orderedKeys(map, groups) {
@@ -1096,3 +1120,48 @@ side && side.querySelector(".pv-close").addEventListener("click", () => {
   if (editing) { editing = false; renderPanel(); touch(); }
 });
 side && side.addEventListener("click", (e) => { if (e.target === side && isPhone()) openPreview(false); });
+
+// Colors section handlers
+panel.addEventListener("input", (e) => {
+  const el = e.target;
+  if (el.dataset.ccown) {
+    const k = el.dataset.ccown;
+    if (COLOR_BASE[k]) {
+      draft.theme.custom = Object.assign({}, PRESETS[draft.theme.preset] || PRESETS.midnight, draft.theme.custom || {}, { [k]: el.value });
+      document.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", "false"));
+    } else { const cs = colorsState(); cs.c[k] = el.value; setColors(cs); }
+    const row = el.closest(".cc-row"), th = row && row.querySelector(".cc-theme");
+    if (th) th.replaceWith(Object.assign(document.createElement("button"), { type: "button", className: "cc-reset", textContent: "↺", ariaLabel: "Back to theme color" }));
+    const rb = row && row.querySelector(".cc-reset"); if (rb) rb.dataset.ccreset = k;
+    touch();
+  } else if (el.hasAttribute("data-cclock")) {
+    const cs = colorsState(); cs.lock = el.value; cs.last = el.value; setColors(cs);
+    panel.querySelectorAll(".cc-lockdot").forEach((d) => (d.style.background = el.value));
+    panel.querySelectorAll("[data-ccsw]").forEach((b) => b.removeAttribute("aria-pressed"));
+    touch();
+  }
+});
+const keepScroll = (fn) => { const y = scrollY; fn(); renderPanel(); scrollTo(scrollX, y); touch(); };
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-ccmode],[data-ccsw],[data-ccreset],[data-ccall],[data-ccclear]");
+  if (!b) return;
+  const cs = colorsState();
+  keepScroll(() => {
+    if (b.dataset.ccmode === "lock" && !cs.lock) { cs.lock = cs.last || tHex((draft.theme.custom || {}).text, "") || "#7c5cff"; cs.last = cs.lock; }
+    else if (b.dataset.ccmode === "each") cs.lock = "";
+    else if (b.dataset.ccsw) { cs.lock = cs.last = b.dataset.ccsw; }
+    else if (b.dataset.ccreset) delete cs.c[b.dataset.ccreset];
+    else if (b.dataset.ccall) cs.skip = b.dataset.ccall === "1" ? [] : COLOR_ITEMS.flatMap(([, l]) => l.map((x) => x[0]));
+    else if (b.dataset.ccclear) { if (!confirm("Set every color back to your theme's colors?")) return; cs.c = {}; const t = Object.assign({}, draft.theme); delete t.custom; draft.theme = t; }
+    setColors(cs);
+  });
+});
+panel.addEventListener("change", (e) => {
+  const el = e.target;
+  if (!el.dataset.ccin) return;
+  const cs = colorsState(), k = el.dataset.ccin;
+  cs.skip = cs.skip.filter((x) => x !== k);
+  if (!el.checked) cs.skip.push(k);
+  keepScroll(() => setColors(cs));
+});
+

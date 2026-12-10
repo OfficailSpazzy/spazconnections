@@ -3,6 +3,13 @@
 // Keep the shop out of here: it isn't public yet.
 export const UPDATES = [
   {
+    id: "2026-12-10-3", date: "December 10, 2026", title: "Color everything",
+    items: [
+      ["🎨", "A color for every part", "Style › Colors now lists everything on your page: background, name, @username, bio, status, badges, verified check, picture ring, button fill, text, outline and icons, card, glow, animations, emoji decorations, cursor trail, mouse arrow, music button, search button and the enter screen. Give each its own color."],
+      ["🔒", "Lock to one color", "Or make everything one color with a single pick. Untick anything you want to keep its own color. Text on a same-colored background switches to black or white so it stays readable."]
+    ]
+  },
+  {
     id: "2026-12-10-2", date: "December 10, 2026", title: "Cleaner and easier to get around",
     items: [
       ["☰", "New menu on phones", "Search, What's new, Dashboard, Help and Log in or out are now in one menu at the top right."],

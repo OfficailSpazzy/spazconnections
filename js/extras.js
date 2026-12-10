@@ -190,7 +190,45 @@ export const PALETTES = {
   ocean: ["Ocean", "#00b4d8", "#0077b6", "#90e0ef"], sunset: ["Sunset", "#ff7b54", "#ffb26b", "#d1495b"], mono: ["Black & white", "#ffffff", "#9ca3af", "#4b5563"],
   candy: ["Candy", "#ff8fab", "#a2d2ff", "#fdffb6"], royal: ["Royal", "#7c3aed", "#facc15", "#c084fc"], forest: ["Forest", "#4caf50", "#a3e635", "#2d6a4f"]
 };
+// ---- Color everything: every part of the page can have its own color, or follow one "lock" color.
+// theme.colors = { lock: "#hex" or "", skip: [keys left out of the lock], c: { key: "#hex" } }
+// The first four (background, text, buttons, button text) keep using the theme's own color slots.
+export const COLOR_ITEMS = [
+  ["Page", [["bg", "Background", 0], ["bg2", "Gradient second color", 0], ["text", "Main text", 1]]],
+  ["Profile", [["name", "Name", 1], ["handle", "@username", 1], ["bio", "Bio", 1], ["details", "Pronouns, location & status", 1], ["badges", "Badges", 1], ["verified", "Verified check", 1], ["avatar", "Profile picture ring", 1]]],
+  ["Buttons", [["btn", "Button fill", 0], ["btnText", "Button text", 1], ["btnBorder", "Button outline", 1], ["icons", "Link icons", 1]]],
+  ["Card", [["card", "Card panel", 1]]],
+  ["Effects", [["glow", "Glow", 1], ["fx", "Animations & backgrounds", 1], ["emoji", "Emoji decorations (tint)", 1], ["trail", "Cursor trail", 1], ["cursor", "Mouse arrow", 1]]],
+  ["Extras", [["music", "Music button", 1], ["search", "Search button", 1], ["enter", "Enter screen text", 1]]]
+];
+export const COLOR_BASE = { bg: "bg", text: "text", btn: "btn", btnText: "btnText" };
+export const LOCK_SKIP_DEFAULT = COLOR_ITEMS.flatMap(([, l]) => l).filter((x) => !x[2]).map((x) => x[0]);
+// The colors that actually apply, by key. Lock wins unless the item was left out of it.
+export function colorMap(t) {
+  const cs = (t && t.colors) || {}, out = {};
+  const lock = hex(cs.lock, ""), skip = new Set(Array.isArray(cs.skip) ? cs.skip : LOCK_SKIP_DEFAULT), own = cs.c || {};
+  for (const [, list] of COLOR_ITEMS) for (const [k] of list) {
+    const v = lock && !skip.has(k) ? lock : COLOR_BASE[k] ? "" : hex(own[k], "");
+    if (v) out[k] = v;
+  }
+  // Same color on itself can't be read: text locked onto a locked background (or button text on a locked
+  // button) switches to black or white automatically.
+  if (lock) {
+    const flip = (h) => { const n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000 > 150 ? "#111111" : "#ffffff"; };
+    if (out.bg === lock) for (const k of ["text", "name", "handle", "bio", "details", "badges"]) if (out[k] === lock) out[k] = flip(lock);
+    if (out.btn === lock) for (const k of ["btnText", "icons"]) if (out[k] === lock) out[k] = flip(lock);
+  }
+  return out;
+}
+// Lighter / darker versions of a color, for effects that need a few shades.
+export function shade(h, amt) {
+  const n = parseInt(h.slice(1), 16), to = amt > 0 ? 255 : 0, a = Math.abs(amt);
+  const ch = (v) => Math.round(v + (to - v) * a).toString(16).padStart(2, "0");
+  return "#" + ch(n >> 16) + ch((n >> 8) & 255) + ch(n & 255);
+}
 export function paletteOf(t) {
+  const fx = colorMap(t).fx;
+  if (fx) return [fx, shade(fx, 0.35), shade(fx, -0.3)];
   if (!t || t.palette !== "custom") return null;
   return [hex(t.pal1, "#ff3d77"), hex(t.pal2, "#7c5cff"), hex(t.pal3, "#22d3ee")];
 }
@@ -218,6 +256,24 @@ function loadFont(key) {
 }
 
 // ---- called by renderPage after the page HTML is in place
+function applyColors(el, t, fixed) {
+  const cm = colorMap(t), set = (k, v) => el.style.setProperty(k, v);
+  el.dataset.cc = Object.keys(cm).join(" ");
+  for (const [k, v] of Object.entries(cm)) set("--c-" + k, v);
+  if (cm.bg) { set("--p-bg", cm.bg); if (!t.bgImage) el.style.background = cm.bg; else el.style.background = String(el.style.background).replace(/,\s*(#[0-9a-f]{3,8}|rgb[^)]*\))\s*$/i, ", " + cm.bg); }
+  if (cm.text) set("--p-text", cm.text);
+  if (cm.btn) set("--p-btn", cm.btn);
+  if (cm.btnText) set("--p-btn-text", cm.btnText);
+  if (cm.btnBorder) set("--p-border", "2px solid " + cm.btnBorder);
+  if (cm.glow) set("--fxc", cm.glow);
+  if (cm.name) { set("--n1", cm.name); set("--n2", shade(cm.name, 0.4)); }
+  if (cm.emoji) { set("--tint", tintFilter(cm.emoji)); el.dataset.tint = "1"; }
+  // The search button and enter screen sit outside the page box, so they read the colors from the root.
+  if (fixed) {
+    const r = document.documentElement;
+    for (const k of ["search", "enter"]) { if (cm[k]) { r.style.setProperty("--c-" + k, cm[k]); r.dataset["cc" + k] = "1"; } else { r.style.removeProperty("--c-" + k); delete r.dataset["cc" + k]; } }
+  }
+}
 export function applyExtras(el, p, preview, baseBg) {
   const t = p.theme || {};
   const fixed = el.id === "page" && !preview;
@@ -245,6 +301,7 @@ export function applyExtras(el, p, preview, baseBg) {
     el.style.setProperty("--fxc", pal[0]); el.style.setProperty("--n1", pal[0]); el.style.setProperty("--n2", pal[1]);
     el.style.setProperty("--tint", tintFilter(pal[0]));
   }
+  applyColors(el, t, fixed, baseBg);
   el.style.setProperty("--cardop", String(Math.max(0, Math.min(100, t.cardOp === undefined ? 60 : +t.cardOp)) / 100));
   const nf = NAME_FONTS[pick(NAME_FONTS, t.nameFont, "page")];
   el.style.setProperty("--nfont", nf.css || "inherit");
@@ -252,10 +309,11 @@ export function applyExtras(el, p, preview, baseBg) {
   if (nf.g) loadFont(t.nameFont);
   // Two-color background (Discord-style profile theme).
   if (/^#[0-9a-f]{6}$/i.test(t.bg2 || "") && !t.bgImage) {
-    const bg0 = String(baseBg || "");
+    const cm = colorMap(t), bg2 = cm.bg2 || t.bg2;
+    const bg0 = String(cm.bg || baseBg || "");
     const c1 = /^#[0-9a-f]{6}$/i.test(bg0) ? bg0 : (bg0.match(/#[0-9a-f]{6}/i) || ["#0f0f17"])[0];
-    el.style.background = "linear-gradient(" + (Number.isFinite(+t.bgAngle) ? +t.bgAngle : 160) + "deg," + c1 + "," + t.bg2 + ")";
-    el.style.setProperty("--g1", c1); el.style.setProperty("--g2", t.bg2);
+    el.style.background = "linear-gradient(" + (Number.isFinite(+t.bgAngle) ? +t.bgAngle : 160) + "deg," + c1 + "," + bg2 + ")";
+    el.style.setProperty("--g1", c1); el.style.setProperty("--g2", bg2);
   }
   const bg = bgHtml(t, fixed);
   if (bg) el.insertAdjacentHTML("afterbegin", bg);
@@ -326,7 +384,7 @@ function trailOpts(t, color) {
   const cur = cursorChar(t);
   return {
     kind, group: TRAILS[kind].g, size: { s: 0.7, m: 1, l: 1.45 }[t.trailSize] || 1,
-    cols: pal || [color || hex(t.fxColor, "#a78bfa")], pal,
+    cols: colorMap(t).trail ? [colorMap(t).trail, shade(colorMap(t).trail, 0.35), shade(colorMap(t).trail, -0.25)] : pal || [colorMap(t).glow || color || hex(t.fxColor, "#a78bfa")], pal,
     chars: kind === "cursor" ? [cur || "✨"] : TRAILS[kind].c || null,
     tint: pal && t.palTint ? tintFilter(pal[0]) : ""
   };
@@ -476,7 +534,8 @@ function getScreenTrail() {
 // Custom cursor + trail. On phones the trail follows your finger.
 function wireCursor(el, t, preview) {
   const cur = cursorChar(t);
-  el.style.cursor = cur ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><text x="16" y="17" font-size="24" text-anchor="middle" dominant-baseline="middle">' + cur + "</text></svg>") + '") 16 16, auto' : "";
+  el.style.cursor = cur ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><text x="16" y="17" font-size="24" text-anchor="middle" dominant-baseline="middle">' + cur + "</text></svg>") + '") 16 16, auto'
+    : colorMap(t).cursor ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M4 2l15 11-7 1.2 4.3 7.3-2.6 1.5-4.3-7.4L4 20z" fill="' + colorMap(t).cursor + '" stroke="#111" stroke-width="1.4" stroke-linejoin="round"/></svg>') + '") 4 2, auto' : "";
   if (el._trailOff) { el._trailOff(); el._trailOff = null; }
   const tr = pick(TRAILS, t.trail, "none");
   if (tr === "none" || noMotion()) return;
@@ -498,7 +557,7 @@ export function cursorDemo(box, t) {
   if (!box) return;
   if (box._stop) box._stop();
   const cur = cursorChar(t);
-  box.innerHTML = '<canvas class="cd-cv"></canvas><span class="cd-cur">' + (cur ? "<b>" + esc(cur) + "</b>" : ARROW) + '</span><span class="cd-hint">Drag your finger here</span>';
+  box.innerHTML = '<canvas class="cd-cv"></canvas><span class="cd-cur">' + (cur ? "<b>" + esc(cur) + "</b>" : colorMap(t).cursor ? ARROW.replace('fill="#fff"', 'fill="' + colorMap(t).cursor + '"') : ARROW) + '</span><span class="cd-hint">Drag your finger here</span>';
   const ce = box.querySelector(".cd-cur"), hint = box.querySelector(".cd-hint");
   const eng = makeTrail(box.querySelector("canvas"));
   eng.set(trailOpts(t));
