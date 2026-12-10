@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Search — SpazConnections</title>
+<meta name="description" content="Find people on SpazConnections by their username or the usernames on their links.">
+<meta name="theme-color" content="#fafaf9">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
+<link rel="stylesheet" href="/app.css?v=32">
+<style>
+.wrap{max-width:640px;margin:0 auto;padding:32px max(4vw,16px) 80px}
+.hero h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
+.hero p{color:var(--mute);margin-top:4px}
+.sbox{position:relative;margin-top:20px}
+.sbox svg{position:absolute;left:16px;top:50%;width:20px;height:20px;transform:translateY(-50%);fill:none;stroke:var(--mute);stroke-width:2.2;stroke-linecap:round}
+.sbox input{width:100%;height:54px;padding:0 16px 0 48px;border-radius:16px;border:1px solid var(--line);background:var(--surface);font:500 17px Inter,system-ui,sans-serif;color:var(--ink);box-shadow:var(--shadow);outline:none}
+.sbox input:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--hi-soft,rgba(124,92,255,.15))}
+.status{margin:14px 2px 0;font-size:14px;color:var(--mute);min-height:20px}
+.res{display:grid;gap:8px;margin-top:6px}
+.r{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:16px;background:var(--surface);text-decoration:none;color:inherit;transition:transform .15s,box-shadow .15s}
+.r:hover{transform:translateY(-1px);box-shadow:var(--shadow)}
+.r .av{width:48px;height:48px;border-radius:50%;object-fit:cover;background:var(--bg);display:grid;place-items:center;font-weight:700;font-size:18px;color:var(--ink2)}
+.r .nm{font-weight:600;font-size:16px;display:flex;align-items:center;gap:6px;min-width:0}
+.r .nm span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.r .ver{display:inline-grid;place-items:center;width:16px;height:16px;border-radius:50%;background:#3b82f6;color:#fff;font-size:10px;flex:none}
+.r .un{font-size:14px;color:var(--mute)}
+.r .via{display:inline-flex;align-items:center;gap:5px;margin-top:4px;font-size:12px;font-weight:600;color:var(--ink2);background:var(--bg);border-radius:999px;padding:3px 9px}
+.r .go{color:var(--mute);font-size:20px}
+.tip{margin-top:26px;font-size:13px;color:var(--mute);line-height:1.6}
+</style>
+</head>
+<body>
+<header class="top">
+  <a class="logo" href="/index.html"><span class="mark">S</span>SpazConnections</a>
+  <nav id="session"></nav>
+</header>
+<main class="wrap">
+  <div class="hero"><h1>Search</h1><p>Find people by their SpazConnections username or the usernames on their links (TikTok, Instagram, YouTube and more).</p></div>
+  <div class="sbox">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>
+    <input id="q" type="search" placeholder="Search a username, like @spaz" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-label="Search usernames">
+  </div>
+  <p class="status" id="status" aria-live="polite"></p>
+  <div class="res" id="res"></div>
+  <p class="tip">Don't want to show up here? Open your dashboard, tap ⚙ Settings, and turn off search under Profile details.</p>
+</main>
+<script type="module">
+import { api } from "/js/server.js?v=2";
+import { esc, safeUrl, PLATFORMS, pageUrl } from "/js/lh.js?v=36";
+import { mountSession } from "/js/session.js";
+mountSession(document.getElementById("session"));
+const q = document.getElementById("q"), res = document.getElementById("res"), status = document.getElementById("status");
+let timer = 0, seq = 0;
+async function run() {
+  const text = q.value.trim();
+  history.replaceState(null, "", text ? "?q=" + encodeURIComponent(text) : location.pathname);
+  if (text.replace(/^[@$]/, "").length < 2) { res.innerHTML = ""; status.textContent = text ? "Type at least 2 letters." : ""; return; }
+  const mine = ++seq;
+  status.textContent = "Searching…";
+  try {
+    const r = await api("/public/search?q=" + encodeURIComponent(text));
+    if (mine !== seq) return;
+    const items = r.items || [];
+    status.textContent = items.length ? items.length + (items.length === 1 ? " result" : " results") : "No one found for “" + text + "”.";
+    res.innerHTML = items.map((p) => {
+      const av = p.avatar && safeUrl(p.avatar);
+      const pl = p.via && PLATFORMS[p.via.type];
+      return '<a class="r" href="' + esc(pageUrl(p.username)) + '">'
+        + (av ? '<img class="av" src="' + esc(av) + '" alt="" loading="lazy">' : '<span class="av" aria-hidden="true">' + esc((p.displayName || p.username).charAt(0).toUpperCase()) + "</span>")
+        + '<div style="min-width:0"><div class="nm"><span>' + esc(p.displayName || "@" + p.username) + "</span>" + (p.verified ? '<i class="ver" aria-label="Verified">✓</i>' : "") + "</div>"
+        + '<div class="un">@' + esc(p.username) + "</div>"
+        + (p.via ? '<span class="via">' + esc(pl ? pl.name : "Link") + " · " + esc(p.via.handle) + "</span>" : "")
+        + '</div><span class="go" aria-hidden="true">›</span></a>';
+    }).join("");
+  } catch (e) {
+    if (mine !== seq) return;
+    status.textContent = "Search isn't working right now. Try again in a moment.";
+  }
+}
+q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(run, 280); });
+q.addEventListener("keydown", (e) => { if (e.key === "Enter") { clearTimeout(timer); run(); } });
+const start = new URLSearchParams(location.search).get("q");
+if (start) { q.value = start; run(); }
+q.focus();
+</script>
+</body>
+</html>

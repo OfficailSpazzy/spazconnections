@@ -172,6 +172,46 @@ async function sendReset(env, memberId) {
 }
 const helpShape = (r) => ({ _id: r._id, kind: r.kind, username: r.username, wanted: r.wanted, status: r.status || "open", note: r.note || "", _createdDate: r._createdDate });
 
+// ---------- search index ----------
+// Same rules as the website uses to show "@name" on a link button.
+const LINK_SKIP = new Set(["add", "u", "user", "users", "in", "id", "c", "channel", "profile", "profiles", "artist", "invite"]);
+function handleOf(type, url) {
+  const raw = String(url || "").trim();
+  if (!raw || type === "email" || type === "link" || /^mailto:|^tel:/i.test(raw)) return "";
+  let u;
+  try { u = new URL(/^[a-z]+:\/\//i.test(raw) ? raw : "https://" + raw); } catch { return ""; }
+  const segs = u.pathname.split("/").map((x) => { try { return decodeURIComponent(x); } catch { return x; } }).filter(Boolean).filter((x) => !LINK_SKIP.has(x.toLowerCase()));
+  let name = (segs[0] || "").replace(/^@/, "");
+  if (type === "cashapp") name = name.replace(/^\$/, "");
+  if (!name || name.length > 32 || /^\d{6,}$/.test(name) || /^[A-Za-z0-9_-]{22,}$/.test(name) || /[^\w.\-]/.test(name)) return "";
+  return (type === "cashapp" ? "$" : "@") + name;
+}
+// Built from every page, kept for 5 minutes so searches are fast and cheap.
+async function searchIndex(env) {
+  const cached = env.SHOP_IMAGES && (await env.SHOP_IMAGES.get("cd_searchidx", { type: "json" }));
+  if (cached && Date.now() - cached.t < 300000) return cached.items;
+  const [profiles, mod] = await Promise.all([query(env, "Profiles", {}, { pages: 50 }), modRows(env)]);
+  const ms = modShape(mod);
+  const items = [];
+  for (const r of profiles) {
+    const u = String(r.username || "").toLowerCase();
+    if (!u) continue;
+    const mu = ms.users[u] || {};
+    if (mu.banned) continue;
+    const about = parse(r.theme).about || {};
+    if (about.search === false) continue;
+    let links = [];
+    try { links = JSON.parse(r.links || "[]"); } catch {}
+    const h = [];
+    if (about.linkSearch !== false && Array.isArray(links)) {
+      for (const l of links.slice(0, 40)) { const x = handleOf(l && l.type, l && l.url); if (x && !h.some((y) => y[1].toLowerCase() === x.toLowerCase())) h.push([String(l.type || ""), x]); }
+    }
+    items.push({ u, n: String(r.displayName || "").slice(0, 60), a: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "", v: !!mu.verified, h: h.slice(0, 20) });
+  }
+  if (env.SHOP_IMAGES) await env.SHOP_IMAGES.put("cd_searchidx", JSON.stringify({ t: Date.now(), items }), { expirationTtl: 600 }).catch(() => {});
+  return items;
+}
+
 // ---------- shop: private images, product shapes, checkout ----------
 const IMG_TTL = 3600; // signed image links last an hour
 const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
@@ -346,6 +386,29 @@ async function route(req, env, url) {
       }
     }
     return { count };
+  }
+
+  // Username search: SpazConnections @names and display names, plus the usernames people put in
+  // their links. Pages can opt out (or opt out of link-username search) in Settings.
+  if (p === "/public/search" && m === "GET") {
+    const q = String(url.searchParams.get("q") || "").trim().toLowerCase().replace(/^[@$]/, "").slice(0, 40);
+    if (q.length < 2) return { items: [] };
+    const idx = await searchIndex(env);
+    const out = [];
+    for (const e of idx) {
+      let score = 0, via = null;
+      if (e.u === q) score = 100; else if (e.u.startsWith(q)) score = 80; else if (e.u.includes(q)) score = 60;
+      const dn = e.n.toLowerCase();
+      if (dn === q) score = Math.max(score, 85); else if (dn.includes(q)) score = Math.max(score, 50);
+      for (const [type, h] of e.h) {
+        const hh = h.toLowerCase().replace(/^[@$]/, "");
+        const sc = hh === q ? 90 : hh.startsWith(q) ? 70 : hh.includes(q) ? 45 : 0;
+        if (sc > score) { score = sc; via = { type, handle: h }; }
+      }
+      if (score) out.push({ username: e.u, displayName: e.n, avatar: e.a, verified: e.v, via, score });
+    }
+    out.sort((a, b) => b.score - a.score || a.username.localeCompare(b.username));
+    return { items: out.slice(0, 20).map(({ score, ...x }) => x) };
   }
 
   // Forgot password: always the same answer, so nobody can use this to find out who has an account.

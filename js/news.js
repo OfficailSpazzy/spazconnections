@@ -3,6 +3,13 @@
 // Keep the shop out of here: it isn't public yet.
 export const UPDATES = [
   {
+    id: "2026-12-10", date: "December 10, 2026", title: "Search",
+    items: [
+      ["🔍", "Find people", "Search by SpazConnections username or display name, or by the usernames on their links, like their TikTok or Instagram @. Tap the magnifying glass at the top."],
+      ["🙈", "You're in control", "Don't want to be found? Turn off search, or just link-username search, in ⚙ Settings under Profile details."]
+    ]
+  },
+  {
     id: "2026-12-09-2", date: "December 9, 2026", title: "Way more ways to style your page",
     items: [
       ["🧩", "Full-look themes", "Every theme in Style is now a complete design (fonts, name style, card, buttons, background animation and effects), plus 7 new ones: Cyber, Vaporwave, Gold Rush, Inferno, Frost, Galaxy and Haunted."],

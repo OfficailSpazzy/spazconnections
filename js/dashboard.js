@@ -933,6 +933,10 @@ function detailsEditHtml() {
     + '<div class="field"><label for="ab-st">Status</label><div class="status-in"><input class="inp" id="ab-se" data-about="statusEmoji" maxlength="8" placeholder="🎮" value="' + esc(a.statusEmoji || "") + '" aria-label="Status emoji"><input class="inp" id="ab-st" data-about="status" maxlength="80" placeholder="What are you up to?" value="' + esc(a.status || "") + '"></div></div>'
     + '<div class="field"><label>Badges <span class="hint">(pick up to 8)</span></label><div class="opts">' + badges + "</div></div>"
     + '<label class="toggle">Show how many people viewed my page<input type="checkbox" data-tcheck="showViews"' + (draft.theme.showViews ? " checked" : "") + "></label>"
+    + '<p class="sec" style="margin-top:18px">Search</p>'
+    + '<label class="toggle">Show my page in search<input type="checkbox" data-about-check="search"' + (a.search !== false ? " checked" : "") + "></label>"
+    + '<label class="toggle" style="margin-top:8px">Let people find me by the usernames in my links<input type="checkbox" data-about-check="linkSearch"' + (a.linkSearch !== false && a.search !== false ? " checked" : "") + (a.search === false ? " disabled" : "") + "></label>"
+    + '<p class="hint" style="margin-top:6px">Search finds your @' + esc(draft.username || "username") + ' and, if the second switch is on, handles like your TikTok or Instagram @. Changes show up in search within about 5 minutes.</p>'
     + "</div>";
 }
 panel.addEventListener("click", (e) => {
@@ -1005,5 +1009,14 @@ panel.addEventListener("click", (e) => {
   draft.theme = Object.assign({}, draft.theme, { palette: "custom", pal1: p[1], pal2: p[2], pal3: p[3] });
   const y = panel.scrollTop, wy = scrollY;
   renderPanel(); panel.scrollTop = y; scrollTo(scrollX, wy);
+  touch();
+});
+
+panel.addEventListener("change", (e) => {
+  const el = e.target;
+  if (!el.dataset.aboutCheck) return;
+  const a = Object.assign({}, draft.theme.about || {}, { [el.dataset.aboutCheck]: el.checked });
+  draft.theme = Object.assign({}, draft.theme, { about: a });
+  if (el.dataset.aboutCheck === "search") renderPanel();
   touch();
 });
