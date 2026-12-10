@@ -1,5 +1,5 @@
 // Help centre: username claims, contact form and the member's own requests (with our replies).
-import { mountSession } from "/js/session.js?v=3";
+import { mountSession } from "/js/session.js?v=4";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, profileByUsername, profileByOwner, USERNAME_RE } from "/js/lh.js?v=36";
 import { api } from "/js/server.js?v=2";

@@ -3,6 +3,15 @@
 // Keep the shop out of here: it isn't public yet.
 export const UPDATES = [
   {
+    id: "2026-12-10-2", date: "December 10, 2026", title: "Cleaner and easier to get around",
+    items: [
+      ["☰", "New menu on phones", "Search, What's new, Dashboard, Help and Log in or out are now in one menu at the top right."],
+      ["📂", "Tidier editor", "Style and Effects are split into sections you can open and close. Each one shows what you picked, so you can see your setup at a glance."],
+      ["📌", "Tabs that stay put", "The editor tabs stay at the top while you scroll, so switching is one tap."],
+      ["👁", "Full-screen preview", "On phones, tap Preview to see your page full size. It also opens by itself when you move things around in Grid or Free layout."]
+    ]
+  },
+  {
     id: "2026-12-10", date: "December 10, 2026", title: "Search",
     items: [
       ["🔍", "Find people", "Search by SpazConnections username or display name, or by the usernames on their links, like their TikTok or Instagram @. Tap the magnifying glass at the top."],

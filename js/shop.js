@@ -1,4 +1,4 @@
-import { mountSession } from "/js/session.js?v=3";
+import { mountSession } from "/js/session.js?v=4";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=36";
 import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";
@@ -109,9 +109,10 @@ function renderFilters() {
   if (cat !== "All" && !counts.has(cat)) cat = "All";
   const f = document.getElementById("filters");
   f.hidden = !visible().length;
-  chips.hidden = !counts.size && !isAdmin;
+  chips.hidden = false;
   chips.innerHTML = '<button type="button" class="chip" data-c="All" aria-pressed="' + (cat === "All") + '">All <span>' + visible().length + "</span></button>"
     + [...counts].map(([c, n]) => '<button type="button" class="chip" data-c="' + esc(c) + '" aria-pressed="' + (c === cat) + '">' + esc(c) + " <span>" + n + "</span></button>").join("")
+    + '<span class="chip-sep" aria-hidden="true"></span><button type="button" class="chip stock-chip" data-stock="1" aria-pressed="' + inStock + '">In stock</button>'
     + (isAdmin && editMode ? '<button type="button" class="chip manage" data-manage="1">Manage categories</button>' : "");
   // Vendors row: each seller with their photo and item count; tap to see only their items.
   const vs = vendors();
@@ -119,13 +120,12 @@ function renderFilters() {
   const vr = document.getElementById("vendors");
   vr.hidden = !vs.length;
   vr.innerHTML = vs.length ? '<p class="vlabel">Vendors</p><div class="vrow-list">'
-    + '<button type="button" class="vend" data-v="All" aria-pressed="' + (vend === "All") + '"><span class="vav all" aria-hidden="true">★</span><span class="vn">All</span><span class="vc">' + visible().length + "</span></button>"
-    + vs.map((v) => '<button type="button" class="vend" data-v="' + esc(v.username.toLowerCase()) + '" aria-pressed="' + (vend === v.username.toLowerCase()) + '">' + vAvatar(v, "vav") + '<span class="vn">' + esc(v.name) + '</span><span class="vc">' + v.n + (v.n === 1 ? " item" : " items") + "</span></button>").join("")
+    + '<button type="button" class="vend" data-v="All" aria-pressed="' + (vend === "All") + '"><span class="vav all" aria-hidden="true">★</span><span class="vn">All sellers</span></button>'
+    + vs.map((v) => '<button type="button" class="vend" data-v="' + esc(v.username.toLowerCase()) + '" aria-pressed="' + (vend === v.username.toLowerCase()) + '">' + vAvatar(v, "vav") + '<span class="vn">' + esc(v.name) + '</span><span class="vc">' + v.n + "</span></button>").join("")
     + "</div>" : "";
   const sel = document.getElementById("sortSel");
   if (!sel.options.length) sel.innerHTML = Object.entries(SORTS).map(([k, v]) => '<option value="' + k + '">' + v + "</option>").join("");
   sel.value = sortBy;
-  document.getElementById("stockChk").checked = inStock;
 }
 
 function render() {
@@ -143,8 +143,8 @@ function renderBar() {
   const bar = document.getElementById("adminBar");
   if (!isAdmin) { bar.hidden = true; return; }
   bar.hidden = false;
-  bar.innerHTML = '<div class="seg"><button type="button" data-mode="edit" aria-selected="' + editMode + '">Edit shop</button><button type="button" data-mode="view" aria-selected="' + !editMode + '">Customer view</button></div>'
-    + '<span class="hint">' + (editMode ? "Tap an item to change it, or the + to add one. Only you see this." : "This is what approved members see.") + "</span>";
+  bar.innerHTML = '<div class="seg"><button type="button" data-mode="edit" aria-selected="' + editMode + '">Edit</button><button type="button" data-mode="view" aria-selected="' + !editMode + '">Customer view</button></div>';
+  document.getElementById("shopSub").textContent = editMode ? "Tap an item to change it." : "What approved members see.";
 }
 
 function galleryHtml(p) {
@@ -290,8 +290,9 @@ function openEditor(orig) {
     + '<div class="ed-left"><p class="ed-label">Preview</p><div class="ed-card"></div>'
     + '<p class="ed-label">Photos &amp; videos <span class="ed-n"></span></p><div class="ed-strip"></div><input id="eImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden>'
     + '<p class="hint">First one shows on the shop. Up to 10. Videos up to 24 MB.</p><p class="ed-status" aria-live="polite"></p>'
-    + (isNew ? "" : '<div class="ed-move"><button type="button" class="btn sm ghost" data-ed="left">← Move earlier</button><button type="button" class="btn sm ghost" data-ed="right">Move later →</button></div>')
+    + (isNew ? "" : '<div class="ed-move"><span class="ed-label">Spot in the shop</span><button type="button" class="btn sm ghost" data-ed="left" aria-label="Move earlier">←</button><button type="button" class="btn sm ghost" data-ed="right" aria-label="Move later">→</button></div>')
     + '</div><form class="ed-form" novalidate><h2>' + (isNew ? "New item" : "Edit item") + "</h2>"
+    + '<details class="ed-sec" data-sec="details" open><summary>Details<span class="v"></span></summary><div class="ed-in">'
     + '<div class="field"><label for="eName">Name</label><input class="inp" id="eName" maxlength="80" required placeholder="e.g. Spaz Hoodie"></div>'
     + '<div class="row2 one"><div class="field"><label for="ePrice">Price ($)</label><input class="inp" id="ePrice" type="number" min="0" step="0.01" inputmode="decimal" placeholder="0 = Free"></div>'
     + "</div>"
@@ -300,12 +301,15 @@ function openEditor(orig) {
     + '<div class="ed-sugg"></div></div>'
     + '<div class="field"><label for="eVend">Vendor</label><select class="inp" id="eVend"><option value="">No vendor</option></select><p class="hint">Who sells this. Their account name and photo show on the item.</p></div>'
     + '<div class="field"><label for="eDesc">Description</label><textarea class="inp" id="eDesc" maxlength="1000" placeholder="Sizes, materials, what\'s included…"></textarea></div>'
-    + '<details class="ed-more"' + (d.buyUrl || d.shopifyVariantId ? " open" : "") + '><summary>Checkout</summary>'
+    + "</div></details>"
+    + '<details class="ed-sec" data-sec="opts"' + ((d.variants || []).length ? " open" : "") + '><summary>Options <span class="hint">colors, sizes…</span><span class="v"></span></summary><div class="ed-in">'
+    + '<div class="ed-opts"><div class="ed-opts-head"><span></span><button type="button" class="btn sm ghost" data-v="add">+ Add option</button></div><div class="ed-vlist"></div>'
+    + '<p class="hint">Leave an option\'s price empty to use the item price. Each option can have its own photo and checkout.</p></div></div></details>'
+    + '<details class="ed-sec" data-sec="buy"' + (isNew ? " open" : "") + '><summary>Checkout<span class="v"></span></summary><div class="ed-in">'
     + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
-    + '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div></details>'
-    + '<div class="ed-opts"><div class="ed-opts-head"><span>Options <span class="hint">(colors, sizes…)</span></span><button type="button" class="btn sm ghost" data-v="add">+ Add option</button></div><div class="ed-vlist"></div>'
-    + '<p class="hint">Leave an option\'s price empty to use the item price. Each option can have its own photo and checkout.</p></div>'
-    + '<div class="toggles"><label>Sold out<input type="checkbox" id="eSold"></label><label>Hide from shop<input type="checkbox" id="eHide"></label></div>'
+    + '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div></div></details>'
+    + '<details class="ed-sec" data-sec="vis"><summary>Visibility<span class="v"></span></summary><div class="ed-in">'
+    + '<div class="toggles"><label>Sold out<input type="checkbox" id="eSold"></label><label>Hide from shop<input type="checkbox" id="eHide"></label></div></div></details>'
     + '<p class="ed-err" aria-live="polite"></p>'
     + '<div class="ed-actions"><button type="submit" class="btn">' + (isNew ? "Add to shop" : "Save changes") + '</button><button type="button" class="btn ghost" data-ed="cancel">Cancel</button>'
     + (isNew ? "" : '<button type="button" class="btn warn" data-ed="delete">Delete</button>') + "</div></form></div>";
@@ -403,6 +407,12 @@ function openEditor(orig) {
       if (v.media !== null && v.media >= d.gallery.length) v.media = null;
       if (sel.options.length !== d.gallery.length + 1) sel.innerHTML = '<option value="">No photo</option>' + d.gallery.map((g, k) => '<option value="' + k + '"' + (v.media === k ? " selected" : "") + ">" + (g.type === "video" ? "Video " : "Photo ") + (k + 1) + "</option>").join("");
     });
+    // Short summary on each section header, so closed sections still say what's in them.
+    const sum = (k, t) => { const el = m.querySelector('[data-sec="' + k + '"] .v'); if (el) el.textContent = t; };
+    sum("details", [d.name, d.price === "" || d.price == null ? "" : +d.price ? "$" + (+d.price) : "Free"].filter(Boolean).join(" · "));
+    sum("opts", d.variants.length ? d.variants.length + (d.variants.length === 1 ? " option" : " options") : "None");
+    sum("buy", d.buyUrl ? "Link added" : d.shopifyVariantId ? "Shopify" : "No link yet");
+    sum("vis", d.hidden ? "Hidden" : d.soldOut ? "Sold out" : "Showing");
   };
   preview(); drawCats();
   m.querySelector(".ed-form").addEventListener("input", preview);
@@ -480,7 +490,6 @@ function openEditor(orig) {
   });
 }
 document.getElementById("sortSel").addEventListener("change", (e) => { sortBy = e.target.value; savePrefs(); render(); });
-document.getElementById("stockChk").addEventListener("change", (e) => { inStock = e.target.checked; savePrefs(); render(); });
 document.getElementById("search").addEventListener("input", (e) => { query = e.target.value; render(); });
 grid.addEventListener("click", (e) => {
   if (!e.target.closest("[data-clear]")) return;
@@ -492,6 +501,7 @@ document.getElementById("vendors").addEventListener("click", (e) => {
 });
 chips.addEventListener("click", (e) => {
   if (e.target.closest("[data-manage]")) return manageCategories();
+  if (e.target.closest("[data-stock]")) { inStock = !inStock; savePrefs(); render(); return; }
   const b = e.target.closest(".chip");
   if (b) { cat = b.dataset.c; render(); }
 });
