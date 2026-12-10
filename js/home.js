@@ -1,5 +1,5 @@
 import { renderPage, logoHtml, profileByUsername, USERNAME_RE, RESERVED, PLATFORMS } from "/js/lh.js?v=38";
-import { mountSession } from "/js/session.js?v=7";
+import { mountSession } from "/js/session.js?v=8";
 
 mountSession(document.getElementById("session"));
 document.getElementById("claimPrefix").textContent = location.host + "/";

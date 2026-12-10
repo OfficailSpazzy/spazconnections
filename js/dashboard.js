@@ -4,7 +4,7 @@ import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
 } from "/js/lh.js?v=38";
-import { mountSession } from "/js/session.js?v=7";
+import { mountSession } from "/js/session.js?v=8";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
@@ -145,7 +145,7 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 }));
 
 // Long tabs (Style, Effects) become collapsible sections, each showing its current choice.
-const openSecs = new Set(["look:Theme", "fx:Effect colors"]);
+const openSecs = new Set(["look:Theme", "fx:Colors"]);
 function summaryOf(body) {
   const pressed = [...body.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent.trim()).filter(Boolean);
   if (pressed.length) return pressed.slice(0, 2).join(", ") + (pressed.length > 2 ? " +" + (pressed.length - 2) : "");
@@ -184,7 +184,6 @@ function renderPanel() {
   else if (tab === "links") panel.innerHTML = linksHtml();
   else if (tab === "fx") { panel.innerHTML = effectsHtml(); cursorDemo($("curDemo"), draft.theme); }
   else if (tab === "cfg") panel.innerHTML = cfgHtml();
-  else if (tab === "colors") panel.innerHTML = colorsBlock(themeColors());
   else panel.innerHTML = lookHtml();
   addSectionColors(panel);
   if (tab === "look" || tab === "fx") makeSections(panel);
@@ -316,7 +315,7 @@ function lookHtml() {
     + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
     + "</div>";
   return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
-    + '<div class="block"><p class="sec">Colors</p><p class="hint" style="margin:0">Every color is in the 🎨 Colors tab, and each section here has its own color too.</p><button type="button" class="btn sm" style="margin-top:10px" data-tabgo="colors">Open Colors</button></div>'
+    + '<div class="block"><p class="sec">Colors</p><p class="hint" style="margin:0">Every color is in Effects › Colors, and each section here has its own color too.</p><button type="button" class="btn sm" style="margin-top:10px" data-tabgo="colors">Open Colors</button></div>'
     + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
@@ -417,7 +416,7 @@ function effectsHtml() {
   const fxOn = t.fx && t.fx !== "none";
   const dens = ["light", "normal", "heavy"].map((k) => '<button type="button" class="opt" data-fxn="' + k + '" aria-pressed="' + ((t.fxDensity || "normal") === k) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
   const hex = /^#[0-9a-f]{6}$/i.test(t.fxColor || "") ? t.fxColor : "#a78bfa";
-  return paletteHtml() + '<div class="block"><p class="sec">Banner</p><div class="av-row">'
+  return paletteHtml() + colorsBlock(themeColors()) + '<div class="block"><p class="sec">Banner</p><div class="av-row">'
     + (bn ? '<img class="cover-prev wide" src="' + esc(bn) + '" alt="">' : '<div class="cover-prev wide"></div>')
     + '<div class="av-actions"><label class="btn sm" for="bnFile">' + (bn ? "Replace" : "Upload photo or GIF") + '</label><input id="bnFile" type="file" accept="image/*" hidden>'
     + (bn ? '<button class="btn sm ghost" type="button" id="bnRemove">Remove</button>' : "")
@@ -1196,6 +1195,10 @@ panel.addEventListener("change", (e) => {
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("[data-tabgo]");
   if (!b) return;
-  const t = document.querySelector('.tabbar [data-tab="' + b.dataset.tabgo + '"]');
-  if (t) { t.click(); scrollTo(0, 0); }
+  openSecs.add("fx:Colors");
+  const t = document.querySelector('.tabbar [data-tab="fx"]');
+  if (!t) return;
+  t.click();
+  const sec = panel.querySelector('.acc[data-key="fx:Colors"]');
+  if (sec) sec.scrollIntoView({ block: "start" }); else scrollTo(0, 0);
 });
