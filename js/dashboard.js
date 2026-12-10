@@ -3,12 +3,12 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
-} from "/js/lh.js?v=38";
-import { mountSession } from "/js/session.js?v=8";
+} from "/js/lh.js?v=39";
+import { mountSession } from "/js/session.js?v=9";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES, COLOR_ITEMS, COLOR_BASE, LOCK_SKIP_DEFAULT } from "/js/extras.js?v=7";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES, COLOR_ITEMS, COLOR_BASE, LOCK_SKIP_DEFAULT } from "/js/extras.js?v=8";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -145,7 +145,7 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
 }));
 
 // Long tabs (Style, Effects) become collapsible sections, each showing its current choice.
-const openSecs = new Set(["look:Theme", "fx:Colors"]);
+const openSecs = new Set(["look:Theme", "fx:Effect colors"]);
 function summaryOf(body) {
   const pressed = [...body.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent.trim()).filter(Boolean);
   if (pressed.length) return pressed.slice(0, 2).join(", ") + (pressed.length > 2 ? " +" + (pressed.length - 2) : "");
@@ -315,8 +315,8 @@ function lookHtml() {
     + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
     + "</div>";
   return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
-    + '<div class="block"><p class="sec">Colors</p><p class="hint" style="margin:0">Every color is in Effects › Colors, and each section here has its own color too.</p><button type="button" class="btn sm" style="margin-top:10px" data-tabgo="colors">Open Colors</button></div>'
-    + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + "></label></div>"
+
+    + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
     + styleExtrasHtml();
@@ -346,22 +346,31 @@ function ccRow(k, label, c, cs) {
 }
 // The color rows for one section (Name style gets Name, Button style gets the button colors, and so on).
 const SECTION_COLORS = {
-  "look:Name style": ["name"], "look:Name font": ["name"], "look:Bio style": ["bio"], "look:Profile picture": ["avatar"], "look:Card": ["card"],
+  "look:Name style": ["name", "handle"], "look:Name font": ["name"], "look:Bio style": ["bio"], "look:Profile picture": ["avatar"], "look:Card": ["card"],
   "look:Button style": ["btn", "btnText", "btnBorder", "icons"], "look:Buttons": ["btn", "btnText", "icons"], "look:Gradient background": ["bg", "bg2"],
   "look:Theme": ["bg", "text"], "look:Font": ["text"],
   "fx:Frame around your page": ["fx", "glow"], "fx:Profile picture decoration": ["emoji", "glow"], "fx:Button animation": ["glow"], "fx:Falling effects": ["fx", "emoji"],
   "fx:Background pattern": ["fx"], "fx:Cursor": ["cursor", "trail"], "fx:Enter screen": ["enter"],
-  "settings:Profile details": ["details", "badges", "verified"], "sound:Background music": ["music"]
+  "settings:Profile details": ["details", "badges", "verified", "search"], "sound:Background music": ["music"]
 };
 function addSectionColors(panel) {
   const c = themeColors(), cs = colorsState();
-  for (const b of panel.querySelectorAll(".block")) {
+  for (const b of panel.querySelectorAll(".block, .card")) {
     const h = b.querySelector(":scope > .sec");
     if (!h) continue;
     const keys = SECTION_COLORS[tab + ":" + h.childNodes[0].textContent.trim()];
     if (!keys) continue;
-    b.insertAdjacentHTML("beforeend", '<div class="cc-inline"><p class="sub-sec">Colors' + (cs.lock ? " · 🔒 locked" : "") + "</p>" + keys.map((k) => ccRow(k, COLOR_LABEL[k], c, cs)).join("") + '<button type="button" class="linkbtn cc-more" data-tabgo="colors">All colors →</button></div>');
+    b.insertAdjacentHTML("beforeend", '<div class="cc-inline"><p class="sub-sec">Colors' + (cs.lock ? " · 🔒 locked" : "") + "</p>" + keys.map((k) => ccRow(k, COLOR_LABEL[k], c, cs)).join("") + "</div>");
   }
+}
+// Color lock: one color for everything. Each section has its own Colors rows where you can untick things.
+function lockHtml() {
+  const cs = colorsState(), locked = !!cs.lock;
+  return '<p class="sub-sec" style="margin-top:16px">Color lock</p><div class="opts"><button type="button" class="opt" data-ccmode="each" aria-pressed="' + !locked + '">Off</button><button type="button" class="opt" data-ccmode="lock" aria-pressed="' + locked + '">🔒 Lock everything to one color</button></div>'
+    + (locked
+      ? '<div class="cc-lock"><label>Lock color<input type="color" data-cclock value="' + cs.lock + '"></label><div class="cc-sw">' + LOCK_SWATCHES.map((h) => '<button type="button" data-ccsw="' + h + '" style="background:' + h + '" aria-label="' + h + '"' + (h === cs.lock ? ' aria-pressed="true"' : "") + "></button>").join("") + "</div></div>"
+        + '<p class="hint" style="margin:10px 0 0">Every section has its own Colors at the bottom. Untick something there to give it its own color. <button type="button" class="linkbtn" data-ccall="1">Tick all</button> · <button type="button" class="linkbtn" data-ccall="0">Untick all</button></p>'
+      : '<p class="hint" style="margin:10px 0 0">Each section in Style and Effects has its own Colors at the bottom. Turn this on to make everything one color.</p>');
 }
 function colorsBlock(c) {
   const cs = colorsState(), locked = !!cs.lock;
@@ -416,7 +425,7 @@ function effectsHtml() {
   const fxOn = t.fx && t.fx !== "none";
   const dens = ["light", "normal", "heavy"].map((k) => '<button type="button" class="opt" data-fxn="' + k + '" aria-pressed="' + ((t.fxDensity || "normal") === k) + '">' + k[0].toUpperCase() + k.slice(1) + "</button>").join("");
   const hex = /^#[0-9a-f]{6}$/i.test(t.fxColor || "") ? t.fxColor : "#a78bfa";
-  return paletteHtml() + colorsBlock(themeColors()) + '<div class="block"><p class="sec">Banner</p><div class="av-row">'
+  return paletteHtml() + '<div class="block"><p class="sec">Banner</p><div class="av-row">'
     + (bn ? '<img class="cover-prev wide" src="' + esc(bn) + '" alt="">' : '<div class="cover-prev wide"></div>')
     + '<div class="av-actions"><label class="btn sm" for="bnFile">' + (bn ? "Replace" : "Upload photo or GIF") + '</label><input id="bnFile" type="file" accept="image/*" hidden>'
     + (bn ? '<button class="btn sm ghost" type="button" id="bnRemove">Remove</button>' : "")
@@ -1092,7 +1101,7 @@ function paletteHtml() {
         + '<p class="sub-sec">Quick picks</p><div class="opts">' + presets + "</div>"
         + '<label class="toggle" style="margin-top:12px">Tint emoji to match (falling emoji, decorations, frames)<input type="checkbox" data-tcheck="palTint"' + (t.palTint ? " checked" : "") + "></label>"
       : '<p class="hint" style="margin-top:10px">Every effect uses its own colors. Pick Custom colors to make everything match.</p>')
-    + "</div>";
+    + lockHtml() + "</div>";
 }
 panel.addEventListener("click", (e) => {
   const b = e.target.closest("[data-palpick]");
@@ -1190,15 +1199,4 @@ panel.addEventListener("change", (e) => {
   cs.skip = cs.skip.filter((x) => x !== k);
   if (!el.checked) cs.skip.push(k);
   keepScroll(() => setColors(cs));
-});
-// "All colors" / "Open Colors" buttons jump to the Colors tab.
-panel.addEventListener("click", (e) => {
-  const b = e.target.closest("[data-tabgo]");
-  if (!b) return;
-  openSecs.add("fx:Colors");
-  const t = document.querySelector('.tabbar [data-tab="fx"]');
-  if (!t) return;
-  t.click();
-  const sec = panel.querySelector('.acc[data-key="fx:Colors"]');
-  if (sec) sec.scrollIntoView({ block: "start" }); else scrollTo(0, 0);
 });

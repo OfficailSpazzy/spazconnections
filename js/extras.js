@@ -258,6 +258,15 @@ function loadFont(key) {
 // ---- called by renderPage after the page HTML is in place
 function applyColors(el, t, fixed) {
   const cm = colorMap(t), set = (k, v) => el.style.setProperty(k, v);
+  // With the lock on, unticked things with no color of their own keep the theme's color
+  // (instead of picking up the locked main text they'd normally follow).
+  const cs = t.colors || {};
+  if (hex(cs.lock, "")) {
+    const skip = new Set(Array.isArray(cs.skip) ? cs.skip : LOCK_SKIP_DEFAULT);
+    const orig = { text: el.style.getPropertyValue("--p-text"), btnText: el.style.getPropertyValue("--p-btn-text") };
+    const from = { name: "text", handle: "text", bio: "text", details: "text", badges: "text", icons: "btnText" };
+    for (const [k, src] of Object.entries(from)) if (!cm[k] && skip.has(k) && orig[src]) cm[k] = orig[src].trim();
+  }
   el.dataset.cc = Object.keys(cm).join(" ");
   for (const [k, v] of Object.entries(cm)) set("--c-" + k, v);
   if (cm.bg) { set("--p-bg", cm.bg); if (!t.bgImage) el.style.background = cm.bg; else el.style.background = String(el.style.background).replace(/,\s*(#[0-9a-f]{3,8}|rgb[^)]*\))\s*$/i, ", " + cm.bg); }

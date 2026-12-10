@@ -1,7 +1,7 @@
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
 import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha, setReturnTo } from "/js/memberauth.js?v=7";
 import { accessToken } from "/js/wix/client.js";
-import { profileByUsername, USERNAME_RE, RESERVED } from "/js/lh.js?v=38";
+import { profileByUsername, USERNAME_RE, RESERVED } from "/js/lh.js?v=39";
 
 // Warm up: get the visitor token and the security-check script while the person types.
 accessToken().catch(() => {});

@@ -1,6 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=7";
+import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=8";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
