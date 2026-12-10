@@ -9,7 +9,7 @@
 <meta name="theme-color" content="#fafaf9">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/app.css?v=32">
+<link rel="stylesheet" href="/app.css?v=33">
 <link rel="stylesheet" href="/extras.css?v=6">
 <style>
 .shell{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;max-width:1080px;margin:0 auto;padding:24px max(4vw,16px) 120px}
@@ -108,6 +108,37 @@
 .palopt{display:inline-flex;align-items:center;gap:8px;height:38px;padding:0 12px 0 6px;border:1px solid var(--line);border-radius:999px;background:var(--surface);font:500 13px inherit;color:var(--ink2);cursor:pointer}
 .palopt i{width:26px;height:26px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.1)}
 .palopt[aria-pressed="true"]{border-color:var(--ink);color:var(--ink);box-shadow:0 0 0 1px var(--ink)}
+/* tabs stay at the top while you scroll */
+.tabbar{position:sticky;top:64px;z-index:25;background:var(--bg);padding:8px 0;margin-top:-8px}
+.pv-head{display:flex;align-items:center;justify-content:center}
+.pv-close,.pv-open{display:none}
+/* collapsible sections (Style / Effects) */
+.acc{padding:0!important;border:1px solid var(--line);border-radius:var(--r);background:var(--surface);margin-bottom:10px;overflow:hidden}
+.acc>.acc-h{display:flex;align-items:center;gap:10px;width:100%;min-height:54px;padding:0 16px;border:0;background:none;font:600 15px Inter,system-ui,sans-serif;color:var(--ink);cursor:pointer;text-align:left}
+.acc>.acc-h .v{margin-left:auto;font-weight:500;font-size:13px;color:var(--mute);max-width:46%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.acc>.acc-h::after{content:"";width:8px;height:8px;border-right:2px solid var(--mute);border-bottom:2px solid var(--mute);transform:rotate(45deg) translate(-2px,-2px);transition:transform .2s;flex:none}
+.acc.open>.acc-h::after{transform:rotate(-135deg) translate(-2px,-2px)}
+.acc>.acc-h .an{width:7px;height:7px;border-radius:50%;background:linear-gradient(135deg,#ff5ec4,#7c5cff);flex:none}
+.acc>.acc-b{display:none;padding:0 16px 16px}
+.acc.open>.acc-b{display:block}
+.acc>.acc-b>.sec:first-child{display:none}
+.acc .pal-block{border:0;padding:0}
+.acc-tools{display:flex;justify-content:flex-end;gap:6px;margin:-2px 0 10px}
+.acc-tools button{border:0;background:none;color:var(--mute);font:600 13px Inter,system-ui,sans-serif;cursor:pointer;padding:6px 4px}
+@media (max-width:920px){
+  .side{position:fixed;right:14px;bottom:86px;top:auto;z-index:35;width:auto;height:auto;order:0;background:none;padding:0;border:0}
+  .side .pv-head{display:none}
+  .side .phone{display:none}
+  .side .pv-open{display:inline-flex;border:0;cursor:pointer;padding:0;background:none}
+  .side .pv-open span{font:600 13px Inter,system-ui,sans-serif;background:var(--ink);color:#fff;padding:11px 15px;border-radius:999px;box-shadow:0 10px 26px rgba(0,0,0,.25)}
+  .side.open{inset:0;width:auto;height:100vh;height:100dvh;border-radius:0;box-shadow:none;background:rgba(12,12,16,.72);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px;z-index:70}
+  .side.open .pv-head{display:flex;justify-content:space-between;width:min(340px,100%)}
+  .side.open .pv-head .sec{color:#fff;margin:0}
+  .side.open .pv-close{display:inline-flex}
+  .side.open .phone{display:block;width:auto;height:min(76vh,640px);aspect-ratio:9/19}
+  .side.open .pv-open{display:none}
+  body.pv-lock{overflow:hidden}
+}
 </style>
 </head>
 <body>
@@ -137,8 +168,9 @@
     <div id="panel"></div>
   </section>
   <aside class="side">
-    <p class="sec">Preview</p>
+    <div class="pv-head"><p class="sec">Preview</p><button type="button" class="btn sm pv-close">Done</button></div>
     <div class="phone"><div class="lh" id="preview"></div></div>
+    <button type="button" class="pv-open" aria-label="Open the full preview"><span>👁 Preview</span></button>
   </aside>
 </main>
 <div class="modal" id="uModal" hidden>

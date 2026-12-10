@@ -10,22 +10,52 @@ if (top) {
   onScroll();
 }
 
+const ICON_SEARCH = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg>';
+const ICON_NEW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg>';
+const ICON_DASH = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><rect x="4" y="4" width="7" height="7" rx="1.5"/><rect x="13" y="4" width="7" height="7" rx="1.5"/><rect x="4" y="13" width="7" height="7" rx="1.5"/><rect x="13" y="13" width="7" height="7" rx="1.5"/></svg>';
+const ICON_HELP = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><circle cx="12" cy="12" r="9"/><path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.5V14M12 17.5v.01"/></svg>';
+const ICON_IN = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l4-4-4-4M14 12H4"/></svg>';
+const ICON_OUT = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><path d="M10 4H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4M15 16l4-4-4-4M19 12H9"/></svg>';
+const ICON_MENU = '<svg viewBox="0 0 24 24" aria-hidden="true" class="ln"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+
+// Header: full links on wide screens; on phones just search, one main button and a menu.
 export function mountSession(el, { dashboardLink = true } = {}) {
   function render(s) {
-    if (s.loading) {
-      el.innerHTML = '<span class="skel" aria-hidden="true"></span>';
-      return;
-    }
-    if (!s.loggedIn) {
-      el.innerHTML = '<a class="link wn" href="/search.html" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search</span></a><a class="link wn" href="/whatsnew.html" aria-label="What\'s new" title="What\'s new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>What\'s new</span>' + (hasUnseen() ? '<i class="dot" aria-label="New"></i>' : "") + '</a><a class="link" href="/login.html?returnTo=/dashboard.html">Log in</a>'
-        + '<a class="btn sm" href="/login.html?mode=up&returnTo=/dashboard.html">Sign up</a>';
-      return;
-    }
+    if (s.loading) { el.innerHTML = '<span class="skel" aria-hidden="true"></span>'; return; }
+    const dot = hasUnseen() ? '<i class="dot" aria-label="New"></i>' : "";
     const m = s.member || {};
-    el.innerHTML = '<a class="link wn" href="/search.html" aria-label="Search" title="Search"><svg viewBox="0 0 24 24" aria-hidden="true" style="fill:none;stroke:currentColor;stroke-width:2.4;stroke-linecap:round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg><span>Search</span></a><a class="link wn" href="/whatsnew.html" aria-label="What\'s new" title="What\'s new"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/></svg><span>What\'s new</span>' + (hasUnseen() ? '<i class="dot" aria-label="New"></i>' : "") + '</a>' + (dashboardLink ? '<a class="btn sm" href="/dashboard.html">Dashboard</a>' : '<span class="hint">' + esc(m.displayName || "") + "</span>")
-      + '<button class="link" type="button" data-logout>Log out</button>';
+    const main = !s.loggedIn ? '<a class="btn sm" href="/login.html?mode=up&returnTo=/dashboard.html">Sign up</a>'
+      : dashboardLink ? '<a class="btn sm" href="/dashboard.html">Dashboard</a>' : "";
+    const menu = [
+      ['<a href="/search.html">', ICON_SEARCH + "Search"],
+      ['<a href="/whatsnew.html">', ICON_NEW + "What's new" + dot],
+      s.loggedIn && !dashboardLink ? null : s.loggedIn ? ['<a href="/dashboard.html">', ICON_DASH + "Dashboard"] : null,
+      s.loggedIn ? ['<a href="/help.html">', ICON_HELP + "Help"] : null,
+      s.loggedIn ? ['<button type="button" data-logout>', ICON_OUT + "Log out"] : ['<a href="/login.html?returnTo=/dashboard.html">', ICON_IN + "Log in"]
+    ].filter(Boolean).map(([open, label]) => open + label + (open.startsWith("<a") ? "</a>" : "</button>")).join("");
+    el.innerHTML =
+      // wide screens
+      '<span class="nav-full">'
+      + '<a class="link wn" href="/search.html" aria-label="Search" title="Search">' + ICON_SEARCH + "<span>Search</span></a>"
+      + '<a class="link wn" href="/whatsnew.html" aria-label="What\'s new" title="What\'s new">' + ICON_NEW + "<span>What's new</span>" + dot + "</a>"
+      + (s.loggedIn ? (dashboardLink ? "" : '<span class="hint">' + esc(m.displayName || "") + "</span>") + main + '<button class="link" type="button" data-logout>Log out</button>'
+        : '<a class="link" href="/login.html?returnTo=/dashboard.html">Log in</a>' + main)
+      + "</span>"
+      // phones
+      + '<span class="nav-compact">'
+      + '<a class="icon-btn" href="/search.html" aria-label="Search">' + ICON_SEARCH + "</a>"
+      + main
+      + '<button type="button" class="icon-btn menu-btn" aria-label="Menu" aria-expanded="false">' + ICON_MENU + dot + "</button>"
+      + '<div class="nav-menu" hidden>' + menu + "</div></span>";
   }
   el.addEventListener("click", (e) => {
+    const mb = e.target.closest(".menu-btn");
+    if (mb) {
+      const menu = el.querySelector(".nav-menu"), open = menu.hidden;
+      menu.hidden = !open; mb.setAttribute("aria-expanded", String(open));
+      if (open) setTimeout(() => document.addEventListener("click", function off(ev) { if (!ev.target.closest(".nav-compact")) { menu.hidden = true; mb.setAttribute("aria-expanded", "false"); document.removeEventListener("click", off); } }), 0);
+      return;
+    }
     if (e.target.closest("[data-logout]")) {
       try { localStorage.removeItem("sc_dash"); } catch {}
       logout("/index.html").catch(() => {});

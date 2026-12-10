@@ -1,4 +1,4 @@
-import { mountSession } from "/js/session.js";
+import { mountSession } from "/js/session.js?v=3";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=36";
 import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";

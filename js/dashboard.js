@@ -4,7 +4,7 @@ import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
 } from "/js/lh.js?v=36";
-import { mountSession } from "/js/session.js";
+import { mountSession } from "/js/session.js?v=3";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
@@ -144,6 +144,39 @@ document.querySelectorAll("[data-tab]").forEach((b) => b.addEventListener("click
   renderPanel();
 }));
 
+// Long tabs (Style, Effects) become collapsible sections, each showing its current choice.
+const openSecs = new Set(["look:Theme", "fx:Effect colors"]);
+function summaryOf(body) {
+  const pressed = [...body.querySelectorAll('[aria-pressed="true"]')].map((b) => b.textContent.trim()).filter(Boolean);
+  if (pressed.length) return pressed.slice(0, 2).join(", ") + (pressed.length > 2 ? " +" + (pressed.length - 2) : "");
+  const sel = body.querySelector("select");
+  if (sel && sel.selectedOptions[0]) return sel.selectedOptions[0].textContent.trim();
+  const on = body.querySelectorAll('input[type="checkbox"]:checked').length;
+  return on ? on + " on" : "";
+}
+function makeSections(panel) {
+  const blocks = [...panel.children].filter((b) => b.classList.contains("block") && b.querySelector(":scope > .sec"));
+  if (blocks.length < 3) return;
+  for (const b of blocks) {
+    const title = b.querySelector(":scope > .sec").childNodes[0].textContent.trim();
+    const key = tab + ":" + title;
+    const anim = !!b.querySelector(".sub-sec.anim") && !b.querySelector(".sub-sec:not(.anim):not(.small)");
+    const body = document.createElement("div");
+    body.className = "acc-b";
+    while (b.firstChild) body.appendChild(b.firstChild);
+    const h = document.createElement("button");
+    h.type = "button"; h.className = "acc-h"; h.setAttribute("aria-expanded", String(openSecs.has(key)));
+    h.innerHTML = (anim ? '<i class="an" title="Animated"></i>' : "") + "<span>" + esc(title) + '</span><span class="v">' + esc(summaryOf(body)) + "</span>";
+    b.classList.add("acc");
+    b.classList.toggle("open", openSecs.has(key));
+    b.dataset.key = key;
+    b.append(h, body);
+  }
+  const tools = document.createElement("div");
+  tools.className = "acc-tools";
+  tools.innerHTML = '<button type="button" data-acc="open">Open all</button><button type="button" data-acc="close">Close all</button>';
+  panel.prepend(tools);
+}
 function renderPanel() {
   const panel = $("panel");
   if (tab === "settings") panel.innerHTML = settingsHtml();
@@ -152,6 +185,7 @@ function renderPanel() {
   else if (tab === "fx") { panel.innerHTML = effectsHtml(); cursorDemo($("curDemo"), draft.theme); }
   else if (tab === "cfg") panel.innerHTML = cfgHtml();
   else panel.innerHTML = lookHtml();
+  if (tab === "look" || tab === "fx") makeSections(panel);
 }
 
 const ICON = {
@@ -553,6 +587,12 @@ function snapLay(mode, v) {
 }
 // Measure where things sit in the normal stacked layout, so switching modes starts from there.
 function captureLayout(mode) {
+  // On phones the preview is shrunk in the corner; measure it at full size.
+  const sideEl = document.querySelector(".side"), shrunk = sideEl && !sideEl.classList.contains("open") && matchMedia("(max-width:920px)").matches;
+  if (shrunk) sideEl.classList.add("open");
+  try { return captureLayout0(mode); } finally { if (shrunk) sideEl.classList.remove("open"); }
+}
+function captureLayout0(mode) {
   const pv = $("preview");
   renderPage(pv, Object.assign({}, draft, { theme: Object.assign({}, draft.theme, { layout: { mode: "stack", pos: {} } }) }), { preview: true });
   const cs = getComputedStyle(pv), lr = pv.getBoundingClientRect();
@@ -600,7 +640,8 @@ function layoutClick(b) {
     editing = what !== "stack";
   }
   renderPanel(); touch();
-  if (editing && innerWidth < 920) phoneEl().scrollIntoView({ behavior: "smooth", block: "center" });
+  // On phones, moving things happens in the full-size preview.
+  if (isPhone()) openPreview(editing);
 }
 (function wireDrag() {
   const pv = $("preview");
@@ -1021,3 +1062,37 @@ panel.addEventListener("change", (e) => {
   if (el.dataset.aboutCheck === "search") renderPanel();
   touch();
 });
+
+// Section headers: open/close, and "Open all" / "Close all".
+panel.addEventListener("click", (e) => {
+  const h = e.target.closest(".acc-h");
+  const all = e.target.closest("[data-acc]");
+  if (all) {
+    panel.querySelectorAll(".acc").forEach((b) => { b.classList.toggle("open", all.dataset.acc === "open"); b.querySelector(".acc-h").setAttribute("aria-expanded", String(all.dataset.acc === "open")); if (all.dataset.acc === "open") openSecs.add(b.dataset.key); else openSecs.delete(b.dataset.key); });
+    return;
+  }
+  if (!h) return;
+  const b = h.parentElement, open = !b.classList.contains("open");
+  b.classList.toggle("open", open);
+  h.setAttribute("aria-expanded", String(open));
+  if (open) openSecs.add(b.dataset.key); else openSecs.delete(b.dataset.key);
+});
+// Keep each section's summary up to date as you change things.
+const refreshSummaries = () => panel.querySelectorAll(".acc").forEach((b) => { const v = b.querySelector(".acc-h .v"); if (v) v.textContent = summaryOf(b.querySelector(".acc-b")); });
+panel.addEventListener("change", () => setTimeout(refreshSummaries, 0));
+
+// Phones: the preview is a small live window in the corner; tap it to see it full size.
+const side = document.querySelector(".side");
+const isPhone = () => matchMedia("(max-width:920px)").matches;
+function openPreview(on) {
+  if (!side) return;
+  side.classList.toggle("open", on);
+  document.body.classList.toggle("pv-lock", on && isPhone());
+}
+side && side.querySelector(".pv-open").addEventListener("click", () => openPreview(true));
+side && side.querySelector(".pv-close").addEventListener("click", () => {
+  openPreview(false);
+  // Done also stops "Move things" so the page scrolls normally again.
+  if (editing) { editing = false; renderPanel(); touch(); }
+});
+side && side.addEventListener("click", (e) => { if (e.target === side && isPhone()) openPreview(false); });
