@@ -330,6 +330,201 @@ async function shopifyCheckout(env, variantId) {
   return c.cart.checkoutUrl;
 }
 
+// ---------- watched stores: read another site's products and keep the shop in step ----------
+const UA = "SpazConnectionsShopSync/1.0 (+https://spazconnections.com)";
+const stripHtml = (h) => String(h || "").replace(/<br\s*\/?>/gi, "\n").replace(/<\/(p|div|li|h\d)>/gi, "\n").replace(/<[^>]+>/g, "")
+  .replace(/&nbsp;/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, '"').replace(/&#39;|&rsquo;|&lsquo;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">")
+  .replace(/[ \t]+/g, " ").replace(/\n\s*\n+/g, "\n").trim().slice(0, 1000);
+const okHttps = (u) => /^https:\/\//i.test(String(u || "")) ? String(u) : "";
+async function getText(url) {
+  const r = await fetch(url, { headers: { "User-Agent": UA, Accept: "text/html,application/json;q=0.9,*/*;q=0.8" }, redirect: "follow" });
+  return { ok: r.ok, status: r.status, type: r.headers.get("content-type") || "", text: r.ok ? await r.text() : "" };
+}
+// Respect the store's robots.txt: if it tells bots to stay out of a path, we don't read it.
+async function robotsAllows(origin, path) {
+  try {
+    const r = await getText(origin + "/robots.txt");
+    if (!r.ok) return true;
+    let applies = false, rules = [];
+    for (const raw of r.text.split(/\r?\n/)) {
+      const line = raw.replace(/#.*/, "").trim();
+      const m = /^([a-z-]+)\s*:\s*(.*)$/i.exec(line);
+      if (!m) continue;
+      const k = m[1].toLowerCase(), v = m[2].trim();
+      if (k === "user-agent") applies = v === "*" || /spazconnections/i.test(v);
+      else if (applies && (k === "disallow" || k === "allow") && v) rules.push([k, v]);
+    }
+    const match = (rule) => { const re = new RegExp("^" + rule.replace(/[.+?^${}()|[\]\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\\\$$/, "$")); return re.test(path); };
+    let best = null;
+    for (const [k, v] of rules) if (match(v) && (!best || v.length > best[1].length)) best = [k, v];
+    return !best || best[0] === "allow";
+  } catch { return true; }
+}
+const keyOf = (v) => String(v || "").replace(/[^\w-]/g, "").slice(0, 38);
+// Shopify stores publish their products at /products.json (or /collections/<name>/products.json).
+async function readShopify(u) {
+  const col = /\/collections\/([^/?#]+)/.exec(u.pathname);
+  const base = u.origin + (col ? "/collections/" + col[1] : "") + "/products.json";
+  if (!(await robotsAllows(u.origin, new URL(base).pathname))) throw new HttpError(403, "This store's robots.txt doesn't allow automatic reading.");
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await getText(base + "?limit=100&page=" + page);
+    if (!r.ok) { if (page === 1) return null; break; }
+    let d; try { d = JSON.parse(r.text); } catch { return page === 1 ? null : out; }
+    if (!d || !Array.isArray(d.products)) return page === 1 ? null : out;
+    for (const p of d.products) {
+      const url = u.origin + "/products/" + p.handle;
+      const vs = Array.isArray(p.variants) ? p.variants : [];
+      const multi = vs.length > 1 || (vs[0] && vs[0].title && vs[0].title !== "Default Title");
+      const prices = vs.map((v) => +v.price).filter((n) => !isNaN(n));
+      out.push({
+        key: String(p.id), name: String(p.title || "").slice(0, 80), description: stripHtml(p.body_html), url,
+        category: [p.product_type].filter(Boolean), images: (p.images || []).map((i) => okHttps(i.src)).filter(Boolean).slice(0, 10),
+        price: prices.length ? Math.min(...prices) : 0, available: vs.some((v) => v.available !== false),
+        variants: multi ? vs.slice(0, 40).map((v) => ({ key: String(v.id), name: String(v.title || "").slice(0, 40), price: +v.price, soldOut: v.available === false, buyUrl: url + "?variant=" + v.id })) : []
+      });
+    }
+    if (d.products.length < 100) break;
+  }
+  return out;
+}
+// WooCommerce stores have a public Store API.
+async function readWoo(u) {
+  const base = u.origin + "/wp-json/wc/store/v1/products";
+  const out = [];
+  for (let page = 1; page <= 5; page++) {
+    const r = await getText(base + "?per_page=100&page=" + page);
+    if (!r.ok) { if (page === 1) return null; break; }
+    let d; try { d = JSON.parse(r.text); } catch { return page === 1 ? null : out; }
+    if (!Array.isArray(d)) return page === 1 ? null : out;
+    if (page === 1 && !(await robotsAllows(u.origin, "/wp-json/wc/store/v1/products"))) throw new HttpError(403, "This store's robots.txt doesn't allow automatic reading.");
+    for (const p of d) {
+      const pr = p.prices || {}, unit = 10 ** (+pr.currency_minor_unit || 0);
+      out.push({
+        key: String(p.id), name: stripHtml(p.name).slice(0, 80), description: stripHtml(p.short_description || p.description), url: okHttps(p.permalink),
+        category: (p.categories || []).map((c) => stripHtml(c.name)).filter(Boolean), images: (p.images || []).map((i) => okHttps(i.src)).filter(Boolean).slice(0, 10),
+        price: (+pr.price || 0) / unit, available: p.is_in_stock !== false && p.is_purchasable !== false, variants: []
+      });
+    }
+    if (d.length < 100) break;
+  }
+  return out;
+}
+// Any other site: product details that the page itself publishes for search engines (schema.org JSON-LD).
+function ldProducts(html, pageUrl) {
+  const out = [], links = [];
+  const walk = (n) => {
+    if (!n || typeof n !== "object") return;
+    if (Array.isArray(n)) return n.forEach(walk);
+    const t = [].concat(n["@type"] || []).map(String);
+    if (t.includes("Product") || t.includes("ProductGroup")) out.push(n);
+    else if (t.includes("ItemList")) for (const el of [].concat(n.itemListElement || [])) { if (el && el.item && typeof el.item === "object") walk(el.item); else if (el && (el.url || typeof el.item === "string")) links.push(el.url || el.item); }
+    if (n["@graph"]) walk(n["@graph"]);
+    if (n.hasVariant) for (const v of [].concat(n.hasVariant)) if (v && typeof v === "object") v._parent = n;
+  };
+  for (const m of html.matchAll(/<script[^>]*type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) { try { walk(JSON.parse(m[1].trim())); } catch {} }
+  const items = out.map((p) => {
+    const offers = [].concat(p.offers || []).flatMap((o) => (o && o.offers ? [].concat(o.offers) : [o])).filter(Boolean);
+    const agg = [].concat(p.offers || [])[0] || {};
+    const price = offers.length ? Math.min(...offers.map((o) => +(o.price ?? o.lowPrice)).filter((n) => !isNaN(n))) : +agg.lowPrice || 0;
+    const avail = (o) => !/OutOfStock|SoldOut|Discontinued/i.test(String(o.availability || ""));
+    const imgs = [].concat(p.image || []).map((i) => okHttps(typeof i === "string" ? i : i && (i.url || i.contentUrl))).filter(Boolean).slice(0, 10);
+    const url = okHttps(p.url) || pageUrl;
+    const vs = [].concat(p.hasVariant || []).filter((v) => v && typeof v === "object").slice(0, 40).map((v) => {
+      const o = [].concat(v.offers || [])[0] || {};
+      return { key: String(v.sku || v.productID || v.name || ""), name: String(v.name || "").replace(String(p.name || ""), "").replace(/^[\s\-–|:]+/, "").slice(0, 40) || String(v.sku || "Option"), price: +o.price || price, soldOut: !avail(o), buyUrl: okHttps(v.url || o.url) || url };
+    }).filter((v) => v.key);
+    return {
+      key: String(p.sku || p.productID || p.productGroupID || p.url || p.name || ""), name: String(p.name || "").slice(0, 80), description: stripHtml(p.description), url,
+      category: [p.category].flat().filter((c) => typeof c === "string").map((c) => c.split(/[>/]/).pop().trim()).filter(Boolean).slice(0, 3), images: imgs,
+      price: isFinite(price) ? price : 0, available: vs.length ? vs.some((v) => !v.soldOut) : offers.length ? offers.some(avail) : true, variants: vs
+    };
+  }).filter((x) => x.key && x.name);
+  return { items, links: [...new Set(links.map(okHttps).filter(Boolean))] };
+}
+async function readPage(u) {
+  if (!(await robotsAllows(u.origin, u.pathname))) throw new HttpError(403, "This site's robots.txt doesn't allow automatic reading.");
+  const r = await getText(u.href);
+  if (!r.ok) throw new HttpError(502, "Couldn't open that page (error " + r.status + ").");
+  const first = ldProducts(r.text, u.href);
+  const items = first.items.slice();
+  // A list page that only links to products: open up to 15 of them.
+  for (const link of first.links.slice(0, 15)) {
+    try { const lu = new URL(link); if (lu.origin !== u.origin) continue; const pr = await getText(link); if (pr.ok) items.push(...ldProducts(pr.text, link).items); } catch {}
+  }
+  const seen = new Set();
+  return items.filter((x) => (seen.has(x.key) ? false : seen.add(x.key)));
+}
+async function readStore(src) {
+  let u;
+  try { u = new URL(src.url); } catch { throw new HttpError(400, "That link doesn't look right."); }
+  if (u.protocol !== "https:") throw new HttpError(400, "Use an https:// link.");
+  const order = src.kind === "woo" ? ["woo", "shopify", "page"] : src.kind === "page" ? ["page", "shopify", "woo"] : ["shopify", "woo", "page"];
+  for (const k of order) {
+    const items = k === "shopify" ? await readShopify(u) : k === "woo" ? await readWoo(u) : await readPage(u);
+    if (items && items.length) return { kind: k, items };
+  }
+  throw new HttpError(404, "No products found there. Paste the store's home page or a collection page (works with Shopify, WooCommerce and most stores that list product details for Google).");
+}
+// One sync: add new items, update price/stock on existing ones, and handle ones that are gone.
+async function syncSource(env, src) {
+  const { kind, items } = await readStore(src);
+  const mine = await query(env, "Products", { source: src._id });
+  const byKey = new Map(mine.map((r) => [r.sourceKey, r]));
+  const top = (await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "DESC" }], one: true }))[0];
+  let sort = top ? (+top.sort || 0) : 0;
+  const saves = [], removes = [], st = { found: items.length, added: 0, updated: 0, soldOut: 0, gone: 0 };
+  const plain = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) if (!k.startsWith("_")) o[k] = v; return o; };
+  for (const it of items) {
+    const row = byKey.get(it.key);
+    const oldVs = row ? variantsOf(row) : [];
+    const variants = cleanVariants(it.variants.map((v) => {
+      const id = "s" + (keyOf(v.key) || keyOf(v.name));
+      const prev = oldVs.find((o) => o.id === id);
+      return { id, name: v.name, price: v.price, soldOut: v.soldOut, media: prev ? prev.media : null, buyUrl: v.buyUrl, shopifyVariantId: "" };
+    }));
+    const live = { price: Math.round(it.price * 100) / 100, soldOut: !it.available, buyUrl: okHttps(it.url), sourceUrl: okHttps(it.url), vendor: src.vendor || "", variants: JSON.stringify(variants), gone: false };
+    if (!row) {
+      st.added++;
+      saves.push({ data: Object.assign({ name: it.name, description: it.description, category: catsOf(it.category).join(", "), image: it.images.length > 1 ? JSON.stringify(it.images) : it.images[0] || "",
+        hidden: false, sort: ++sort, shopifyVariantId: "", source: src._id, sourceKey: it.key }, live) });
+      continue;
+    }
+    const next = Object.assign(plain(row), live);
+    if (row.gone && src.whenGone !== "soldout") next.hidden = false; // it came back
+    if (!row.image && it.images.length) next.image = it.images.length > 1 ? JSON.stringify(it.images) : it.images[0];
+    const changed = ["price", "soldOut", "buyUrl", "vendor", "variants", "gone", "hidden", "image"].some((k) => String(next[k] ?? "") !== String(row[k] ?? ""));
+    if (changed) { st.updated++; if (next.soldOut && !row.soldOut) st.soldOut++; saves.push({ id: row._id, data: next }); }
+  }
+  const keys = new Set(items.map((i) => i.key));
+  for (const row of mine) {
+    if (keys.has(row.sourceKey) || row.gone) continue;
+    st.gone++;
+    if (src.whenGone === "delete") removes.push(row._id);
+    else saves.push({ id: row._id, data: Object.assign(plain(row), { gone: true }, src.whenGone === "soldout" ? { soldOut: true } : { hidden: true }) });
+  }
+  for (let i = 0; i < saves.length; i += 50) await wix(env, "POST", "/wix-data/v2/bulk/items/save", { dataCollectionId: "Products", dataItems: saves.slice(i, i + 50) });
+  for (let i = 0; i < removes.length; i += 20) await Promise.all(removes.slice(i, i + 20).map((id) => remove(env, "Products", id).catch(() => {})));
+  const status = st.found + " found · " + st.added + " added · " + st.updated + " updated" + (st.soldOut ? " · " + st.soldOut + " sold out" : "") + (st.gone ? " · " + st.gone + " gone" : "");
+  await patch(env, "Sources", src._id, { kind, lastRun: new Date().toISOString(), lastStatus: status });
+  return Object.assign(st, { kind, status });
+}
+async function syncSafe(env, src) {
+  try { return await syncSource(env, src); }
+  catch (e) {
+    const status = "Error: " + String((e && e.message) || "couldn't read the store").slice(0, 200);
+    await patch(env, "Sources", src._id, { lastRun: new Date().toISOString(), lastStatus: status }).catch(() => {});
+    return { error: status };
+  }
+}
+// Every half hour: check the stores that are due (a couple per run, oldest first).
+async function syncDue(env) {
+  const srcs = (await query(env, "Sources", {})).filter((s) => !s.paused);
+  srcs.sort((a, b) => String(a.lastRun || "").localeCompare(String(b.lastRun || "")));
+  const due = srcs.filter((s) => !s.lastRun || Date.now() - Date.parse(s.lastRun) > 25 * 60000).slice(0, 2);
+  for (const s of due) await syncSafe(env, s);
+}
+
 // ---------- routes ----------
 async function route(req, env, url) {
   const p = url.pathname.replace(/\/+$/, "") || "/";
@@ -584,6 +779,55 @@ async function route(req, env, url) {
       for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map((r) => remove(env, "Visits", r._id).catch(() => {})));
       return { removed: rows.length };
     }
+    // Watched stores.
+    if (p === "/admin/sources" && m === "GET") {
+      const [srcs, prods] = await Promise.all([query(env, "Sources", {}, { sort: [{ fieldName: "_createdDate", order: "ASC" }] }), query(env, "Products", {})]);
+      const count = {};
+      for (const x of prods) if (x.source) { const c = count[x.source] || (count[x.source] = { items: 0, live: 0 }); c.items++; if (!x.gone && !x.hidden) c.live++; }
+      const vmap = await vendorMap(env, srcs);
+      return { items: srcs.map((s) => Object.assign({}, s, { vendorId: s.vendor || "", vendor: vendorOf(s, vmap), counts: count[s._id] || { items: 0, live: 0 } })) };
+    }
+    if (p === "/admin/sources" && m === "POST") {
+      let u;
+      try { u = new URL(String(body.url || "").trim()); } catch { throw new HttpError(400, "Paste a full link, like https://store.com"); }
+      if (u.protocol !== "https:") throw new HttpError(400, "Use an https:// link.");
+      const existing = await query(env, "Sources", {});
+      if (existing.some((s) => s.url === u.href)) throw new HttpError(409, "You're already watching that link.");
+      if (existing.length >= 20) throw new HttpError(400, "You can watch up to 20 stores.");
+      const vendor = /^[\w-]{3,64}$/.test(String(body.vendorId || "")) ? String(body.vendorId) : "";
+      const whenGone = ["hide", "soldout", "delete"].includes(body.whenGone) ? body.whenGone : "hide";
+      const src = await insert(env, "Sources", { url: u.href, name: String(body.name || u.hostname.replace(/^www\./, "")).slice(0, 60), vendor, whenGone, paused: false, kind: "", lastRun: "", lastStatus: "Checking…" });
+      const result = await syncSafe(env, src);
+      if (result.error) { await remove(env, "Sources", src._id).catch(() => {}); throw new HttpError(400, result.error.replace(/^Error: /, "")); }
+      return { source: src, result };
+    }
+    const sr = p.match(/^\/admin\/sources\/([\w-]+)(\/sync)?$/);
+    if (sr) {
+      const src = (await query(env, "Sources", { _id: sr[1] }, { one: true }))[0];
+      if (!src) throw new HttpError(404, "That store isn't on the list.");
+      if (sr[2] && m === "POST") return { result: await syncSafe(env, src) };
+      if (m === "POST") {
+        const f = {};
+        if (body.vendorId !== undefined) f.vendor = /^[\w-]{3,64}$/.test(String(body.vendorId)) ? String(body.vendorId) : "";
+        if (body.whenGone !== undefined) f.whenGone = ["hide", "soldout", "delete"].includes(body.whenGone) ? body.whenGone : "hide";
+        if (body.paused !== undefined) f.paused = !!body.paused;
+        if (body.name !== undefined) f.name = String(body.name).slice(0, 60);
+        const saved = await patch(env, "Sources", src._id, f);
+        // A new vendor applies to everything that came from this store, right away.
+        if (f.vendor !== undefined && f.vendor !== (src.vendor || "")) {
+          const rows = await query(env, "Products", { source: src._id });
+          for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map((r) => patch(env, "Products", r._id, { vendor: f.vendor })));
+        }
+        return { source: saved };
+      }
+      if (m === "DELETE") {
+        const rows = await query(env, "Products", { source: src._id });
+        const drop = url.searchParams.get("items") === "remove";
+        for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map((r) => drop ? remove(env, "Products", r._id) : patch(env, "Products", r._id, { source: "", sourceKey: "", gone: false })));
+        await remove(env, "Sources", src._id);
+        return { ok: true, items: rows.length, removedItems: drop };
+      }
+    }
     if (p === "/admin/products" && m === "GET") {
       const products = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });
       const vmap = await vendorMap(env, products);
@@ -631,6 +875,8 @@ async function route(req, env, url) {
       // Files dropped from the gallery are deleted from storage.
       if (x._id) {
         const old = (await query(env, "Products", { _id: x._id }, { one: true }))[0];
+        // Items from a watched store stay linked to it.
+        if (old) for (const k of ["source", "sourceKey", "sourceUrl", "gone"]) if (old[k] !== undefined) data[k] = old[k];
         for (const r of refsOf(old && old.image)) if (r.startsWith("kv:") && !refs.includes(r)) await env.SHOP_IMAGES.delete(r.slice(3));
       }
       const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
@@ -701,6 +947,9 @@ async function route(req, env, url) {
 }
 
 export default {
+  async scheduled(event, env, ctx) {
+    if (env.WIX_API_KEY) ctx.waitUntil(syncDue(env).catch(() => {}));
+  },
   async fetch(req, env) {
     const h = cors(req, env);
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: h });

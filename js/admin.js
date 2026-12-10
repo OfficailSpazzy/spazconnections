@@ -281,7 +281,7 @@ function renderProducts() {
     const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
     const state = [p.hidden ? "Hidden" : "", p.soldOut ? "Sold out" : "", !(p.buyUrl || p.shopifyVariantId) ? "Coming soon" : p.shopifyVariantId ? "Shopify" : "Checkout link"].filter(Boolean).join(" · ");
     return '<div class="prow" data-id="' + esc(p._id) + '">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline preload="metadata"></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th">' + esc((p.name || "?").charAt(0)) + "</span>")
-      + '<div class="who"><b>' + esc(p.name) + "</b><small>" + money(p.price) + ((p.categories || []).length ? " · " + esc(p.categories.join(", ")) : p.category ? " · " + esc(p.category) : "") + (p.vendor && p.vendor.username ? " · by @" + esc(p.vendor.username) : "") + (state ? " · " + state : "") + "</small></div>"
+      + '<div class="who"><b>' + esc(p.name) + (p.source ? '<span class="ptag" title="Updates on its own from a watched store">' + (p.gone ? "Gone from store" : "Auto") + "</span>" : "") + "</b><small>" + money(p.price) + ((p.categories || []).length ? " · " + esc(p.categories.join(", ")) : p.category ? " · " + esc(p.category) : "") + (p.vendor && p.vendor.username ? " · by @" + esc(p.vendor.username) : "") + (state ? " · " + state : "") + "</small></div>"
       + '<div class="acts"><button type="button" class="icon-btn" data-p="up" aria-label="Move up"' + (i ? "" : " disabled") + '>↑</button><button type="button" class="icon-btn" data-p="down" aria-label="Move down"' + (i < products.length - 1 ? "" : " disabled") + '>↓</button>'
       + '<button type="button" class="btn sm ghost" data-p="edit">Edit</button></div></div>';
   }).join("") : '<div class="empty-state">No products yet. Tap "Add product" to make your first one.</div>') + "</div>";
@@ -290,6 +290,7 @@ function editorHtml(p) {
   const g0 = (p.gallery || [])[0], u = g0 && safeUrl(g0.url);
   const n = (p.mediaRefs || []).length;
   return '<div class="editor"><h3>' + (p._id ? "Edit product" : "New product") + "</h3>"
+    + (p.source ? '<p class="hint" style="margin:-6px 0 12px">From a watched store' + (p.sourceUrl ? ' (<a href="' + esc(safeUrl(p.sourceUrl) || "#") + '" target="_blank" rel="noopener">see it there</a>)' : "") + ". Price, stock, options and vendor update on their own; your name, photos, description and categories stay as you set them.</p>" : "")
     + '<div class="ed-img">' + (u ? (g0.type === "video" ? '<video class="th" src="' + esc(u) + '" muted playsinline autoplay loop></video>' : '<img class="th" src="' + esc(u) + '" alt="">') : '<span class="th"></span>') + '<div><label class="btn sm ghost" for="pImg">Add photos or videos</label><input id="pImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden><p class="hint" id="pImgS" style="margin-top:6px">' + n + (n === 1 ? " item" : " items") + ' in the gallery. Reorder or remove them on the <a href="/shop/" target="_blank" rel="noopener">shop page</a>.</p></div></div>'
     + '<div class="three"><div class="field"><label for="pName">Name</label><input class="inp" id="pName" maxlength="80" value="' + esc(p.name || "") + '"></div>'
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
@@ -478,6 +479,7 @@ function switchTab(t) {
   document.querySelectorAll(".seg [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
   for (const k of ["accounts", "reports", "shop", "help", "visitors", "site"]) $("tab-" + k).hidden = k !== t;
   if (t === "visitors" && !visitData) loadVisitors();
+  if (t === "shop" && !vendorOpts) loadSources();
 }
 document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
@@ -605,4 +607,75 @@ $("vClear").addEventListener("click", async () => {
   if (!confirm("Delete every logged visit? This can't be undone.")) return;
   try { const r = await api("/admin/visits/clear", { method: "POST", auth: true, body: {} }); toast("Removed " + r.removed + " visits."); visitData = null; loadVisitors(); }
   catch (e) { toast("Couldn't clear: " + (e.message || "error")); }
+});
+
+// ---- Watched stores: paste a store link; its products sync into the shop and go to the picked vendor.
+let sources = [], vendorOpts = null;
+const vendorOptions = (cur) => '<option value="">No vendor</option>' + (vendorOpts || []).map((v) => '<option value="' + esc(v.id) + '"' + (v.id === cur ? " selected" : "") + ">" + esc(v.name) + (v.name.toLowerCase() !== v.username.toLowerCase() ? " (@" + esc(v.username) + ")" : "") + "</option>").join("");
+const GONE = { hide: "Hide gone items", soldout: "Gone items show sold out", delete: "Delete gone items" };
+async function loadSources() {
+  try {
+    const [s, v] = await Promise.all([api("/admin/sources", { auth: true }), vendorOpts ? null : api("/admin/vendors", { auth: true }).catch(() => ({ items: [] }))]);
+    if (v) vendorOpts = v.items || [];
+    sources = s.items || [];
+  } catch (e) { $("sources").innerHTML = '<p class="hint">Couldn\'t load watched stores: ' + esc(e.message || "error") + "</p>"; return; }
+  $("srcVendor").innerHTML = vendorOptions($("srcVendor").value);
+  renderSources();
+}
+function renderSources() {
+  $("srcN").textContent = sources.length ? "(" + sources.length + ")" : "";
+  $("sources").innerHTML = sources.map((s) => {
+    const err = /^Error/.test(s.lastStatus || "");
+    return '<div class="src' + (s.paused ? " paused" : "") + '" data-src="' + esc(s._id) + '"><div style="min-width:0"><b>' + esc(s.name || s.url) + (s.paused ? '<span class="ptag">Paused</span>' : "") + "</b>"
+      + '<small><a href="' + esc(safeUrl(s.url) || "#") + '" target="_blank" rel="noopener">' + esc(s.url) + "</a></small>"
+      + "<small>" + (s.vendor && s.vendor.username ? "Vendor: @" + esc(s.vendor.username) : "No vendor") + " · " + s.counts.live + " in the shop" + (s.counts.items > s.counts.live ? " (" + (s.counts.items - s.counts.live) + " hidden)" : "") + (s.kind ? " · " + ({ shopify: "Shopify", woo: "WooCommerce", page: "Product page" }[s.kind] || s.kind) : "") + "</small>"
+      + '<small class="' + (err ? "err" : "") + '">' + (s.lastRun ? "Checked " + esc(ago(s.lastRun)) + ": " : "") + esc(s.lastStatus || "Not checked yet") + "</small></div>"
+      + '<div class="src-btns"><button type="button" class="btn sm ghost" data-s="sync">Check now</button><button type="button" class="btn sm ghost" data-s="pause">' + (s.paused ? "Resume" : "Pause") + '</button><button type="button" class="btn sm warn" data-s="remove">Remove</button></div>'
+      + '<div class="src-set"><select class="inp" data-s="vendor" aria-label="Vendor for this store">' + vendorOptions(s.vendorId) + '</select><select class="inp" data-s="gone" aria-label="When an item is gone">'
+      + Object.entries(GONE).map(([k, l]) => '<option value="' + k + '"' + ((s.whenGone || "hide") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div></div>";
+  }).join("") || '<p class="hint">No stores yet.</p>';
+}
+async function refreshProducts() {
+  try { const d = await api("/admin/products", { auth: true }); products = d.items || products; renderProducts(); } catch {}
+}
+$("srcAdd").addEventListener("click", async () => {
+  const url = $("srcUrl").value.trim(), b = $("srcAdd");
+  if (!/^https?:\/\//i.test(url)) { $("srcMsg").textContent = "Paste the full link, starting with https://"; return; }
+  b.disabled = true; $("srcMsg").textContent = "Reading the store… this can take a few seconds.";
+  try {
+    const r = await api("/admin/sources", { method: "POST", auth: true, body: { url, vendorId: $("srcVendor").value, whenGone: $("srcGone").value } });
+    $("srcMsg").textContent = "Watching it now. " + (r.result && r.result.status ? r.result.status + "." : "");
+    $("srcUrl").value = "";
+    await Promise.all([loadSources(), refreshProducts()]);
+  } catch (e) { $("srcMsg").textContent = e.message || "Couldn't add that store."; }
+  b.disabled = false;
+});
+$("sources").addEventListener("click", async (e) => {
+  const b = e.target.closest("button[data-s]");
+  if (!b) return;
+  const id = b.closest("[data-src]").dataset.src, s = sources.find((x) => x._id === id);
+  b.disabled = true;
+  try {
+    if (b.dataset.s === "sync") { const r = await api("/admin/sources/" + id + "/sync", { method: "POST", auth: true, body: {} }); toast(r.result.error || "Checked: " + r.result.status); await refreshProducts(); }
+    else if (b.dataset.s === "pause") await api("/admin/sources/" + id, { method: "POST", auth: true, body: { paused: !s.paused } });
+    else if (b.dataset.s === "remove") {
+      if (!confirm("Stop watching " + (s.name || s.url) + "?")) { b.disabled = false; return; }
+      const drop = s.counts.items ? confirm("Also delete the " + s.counts.items + " items it added?\n\nOK = delete them\nCancel = keep them as normal items") : false;
+      await api("/admin/sources/" + id + "?items=" + (drop ? "remove" : "keep"), { method: "DELETE", auth: true });
+      toast(drop ? "Removed the store and its items." : "Stopped watching. Its items stay in the shop.");
+      await refreshProducts();
+    }
+  } catch (err) { toast("Couldn't do that: " + (err.message || "error")); }
+  await loadSources();
+});
+$("sources").addEventListener("change", async (e) => {
+  const sel = e.target.closest("select[data-s]");
+  if (!sel) return;
+  const id = sel.closest("[data-src]").dataset.src;
+  try {
+    await api("/admin/sources/" + id, { method: "POST", auth: true, body: sel.dataset.s === "vendor" ? { vendorId: sel.value } : { whenGone: sel.value } });
+    toast(sel.dataset.s === "vendor" ? "Vendor changed for everything from this store." : "Saved.");
+    if (sel.dataset.s === "vendor") await refreshProducts();
+  } catch (err) { toast("Couldn't save: " + (err.message || "error")); }
+  await loadSources();
 });
