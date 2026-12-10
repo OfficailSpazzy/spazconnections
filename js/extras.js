@@ -64,11 +64,14 @@ export const BG_FX = {
 export const CURSORS = { none: "Normal", "✨": "✨", "🔥": "🔥", "💀": "💀", "👑": "👑", "🍀": "🍀", "💎": "💎", "⭐": "⭐", "🎮": "🎮", "🗡️": "🗡️", "🌸": "🌸", "👻": "👻", custom: "Your emoji" };
 // Cursor trails, drawn on a canvas so they're smooth. "line" = a glowing path, "particle" = little
 // bits that drift and fade, "emoji" = emoji. Colors come from Effect colors (or the glow color).
-export const TRAIL_GROUPS = { line: "Lines", particle: "Particles", emoji: "Emoji" };
+export const TRAIL_GROUPS = { line: "Lines", aline: "Animated lines", particle: "Particles", emoji: "Emoji" };
 export const TRAILS = {
   none: O("None", 1, { g: "" }),
   ribbon: O("Ribbon", 1, { g: "line" }), neon: O("Neon", 1, { g: "line" }), rainbow: O("Rainbow", 1, { g: "line" }), comet: O("Comet", 1, { g: "line" }),
   electric: O("Electric", 1, { g: "line" }), snake: O("Snake", 1, { g: "line" }),
+  wave: O("Wave", 1, { g: "aline" }), helix: O("DNA", 1, { g: "aline" }), pulse: O("Pulse", 1, { g: "aline" }), dashes: O("Marching ants", 1, { g: "aline" }),
+  laser: O("Laser", 1, { g: "aline" }), glitch: O("Glitch", 1, { g: "aline" }), flow: O("Color flow", 1, { g: "aline" }), beads: O("Beads", 1, { g: "aline" }),
+  scribble: O("Scribble", 1, { g: "aline" }), zigzag: O("Zigzag", 1, { g: "aline" }),
   sparkles: O("Sparkles", 1, { g: "particle" }), dust: O("Stardust", 1, { g: "particle" }), bubbles: O("Bubbles", 1, { g: "particle" }), smoke: O("Smoke", 1, { g: "particle" }),
   fire: O("Fire", 1, { g: "particle" }), pixels: O("Pixels", 1, { g: "particle" }), ripples: O("Ripples", 1, { g: "particle" }), ghost: O("Echo", 1, { g: "particle" }),
   hearts: O("Hearts", 1, { g: "emoji", c: ["💖", "💕", "💗"] }), stars: O("Stars", 1, { g: "emoji", c: ["⭐", "🌟"] }), snow: O("Snow", 1, { g: "emoji", c: ["❄️"] }),
@@ -445,6 +448,108 @@ function makeTrail(canvas) {
     ctx.shadowBlur = 0; ctx.globalAlpha = 1;
     if (k === "comet") { const p = pts[pts.length - 1], f = 1 - (now - p.t) / life; ctx.globalAlpha = f; ctx.fillStyle = "#fff"; ctx.shadowBlur = 18 * S; ctx.shadowColor = col(0); ctx.beginPath(); ctx.arc(p.x, p.y, 4.5 * S, 0, 7); ctx.fill(); ctx.shadowBlur = 0; ctx.globalAlpha = 1; }
   }
+  // Animated lines: the path itself moves (waves travel, dashes march, strands twist...).
+  const hsh = (a, b) => { const v = Math.sin(a * 12.9898 + b * 78.233) * 43758.5453; return v - Math.floor(v); };
+  function mix(c1, c2, f) {
+    const p = (c) => { const n = parseInt(c.slice(1), 16); return [n >> 16, (n >> 8) & 255, n & 255]; };
+    if (!/^#[0-9a-f]{6}$/i.test(c1) || !/^#[0-9a-f]{6}$/i.test(c2)) return c1;
+    const a = p(c1), b = p(c2);
+    return "rgb(" + a.map((v, i) => Math.round(v + (b[i] - v) * f)).join(",") + ")";
+  }
+  function drawAnim(now) {
+    const S = o.size, k = o.kind, life = (k === "laser" ? 520 : 760) * (0.8 + S * 0.2);
+    pts = pts.filter((p) => now - p.t < life);
+    const n = pts.length;
+    if (n < 2) return;
+    const T = now / 1000, nx = [], ny = [], d = [0];
+    for (let i = 0; i < n; i++) {
+      const a = pts[Math.max(0, i - 1)], b = pts[Math.min(n - 1, i + 1)], L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      nx.push(-(b.y - a.y) / L); ny.push((b.x - a.x) / L);
+      if (i) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    }
+    const F = (i) => Math.max(0, 1 - (now - pts[i].t) / life);
+    const at = (i, amt) => [pts[i].x + nx[i] * amt, pts[i].y + ny[i] * amt];
+    const seg = (p1, p2, c, w, a, glow) => {
+      ctx.globalAlpha = Math.max(0, Math.min(1, a)); ctx.strokeStyle = c; ctx.lineWidth = Math.max(0.5, w);
+      ctx.shadowBlur = glow || 0; ctx.shadowColor = c;
+      ctx.beginPath(); ctx.moveTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.stroke();
+    };
+    ctx.lineCap = "round"; ctx.lineJoin = "round";
+    const c0 = col(0), c1 = o.cols[1] || "#ffffff";
+    if (k === "wave" || k === "zigzag") {
+      for (let i = 1; i < n; i++) {
+        const f = F(i), amp = 7 * S * (0.3 + 0.7 * f);
+        const ph = (j) => k === "wave" ? Math.sin(d[j] / 13 - T * 11) : (Math.floor(d[j] / 9 - T * 22) % 2 ? 1 : -1) * 0.8;
+        seg(at(i - 1, ph(i - 1) * amp), at(i, ph(i) * amp), c0, (k === "wave" ? 4 : 3) * S * (0.35 + 0.65 * f), f, 10 * S);
+      }
+    } else if (k === "helix") {
+      for (const strand of [0, 1]) for (let i = 1; i < n; i++) {
+        const f = F(i), amp = 8 * S * (0.4 + 0.6 * f), q = (j) => Math.sin(d[j] / 11 - T * 7 + strand * Math.PI);
+        const depth = 0.55 + 0.45 * Math.cos(d[i] / 11 - T * 7 + strand * Math.PI);
+        seg(at(i - 1, q(i - 1) * amp), at(i, q(i) * amp), strand ? c1 : c0, 3 * S * depth, f * (0.45 + 0.55 * depth), 6 * S);
+      }
+      for (let i = 2; i < n; i += 3) {
+        const f = F(i), amp = 8 * S * (0.4 + 0.6 * f), q = Math.sin(d[i] / 11 - T * 7);
+        seg(at(i, q * amp), at(i, -q * amp), mix(c0, c1, 0.5), 1.2 * S, f * 0.5, 0);
+      }
+    } else if (k === "pulse") {
+      for (let i = 1; i < n; i++) {
+        const f = F(i), beat = 0.5 + 0.5 * Math.sin(d[i] / 9 - T * 16);
+        seg(at(i - 1, 0), at(i, 0), c0, (2 + 7 * beat) * S * (0.3 + 0.7 * f), f * (0.5 + 0.5 * beat), 14 * S * beat);
+      }
+    } else if (k === "dashes") {
+      ctx.setLineDash([9 * S, 7 * S]);
+      for (let i = 1; i < n; i++) { const f = F(i); ctx.lineDashOffset = d[i - 1] - T * 70; seg(at(i - 1, 0), at(i, 0), c0, 3.5 * S, f, 6 * S); }
+      ctx.setLineDash([]); ctx.lineDashOffset = 0;
+    } else if (k === "laser") {
+      const flick = 0.75 + 0.25 * Math.sin(T * 47);
+      for (let i = 1; i < n; i++) { const f = F(i); seg(at(i - 1, 0), at(i, 0), c0, 7 * S * f, f * 0.55 * flick, 22 * S); }
+      for (let i = 1; i < n; i++) { const f = F(i); seg(at(i - 1, 0), at(i, 0), "#ffffff", 1.8 * S, f, 0); }
+      const total = d[n - 1];
+      for (let j = 0; j < 3 && total > 20; j++) {
+        const pos = total - ((T * 520 + j * total / 3) % total);
+        let i = 1; while (i < n - 1 && d[i] < pos) i++;
+        const t0 = (pos - d[i - 1]) / ((d[i] - d[i - 1]) || 1), x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t0, y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t0;
+        ctx.globalAlpha = F(i); ctx.fillStyle = "#fff"; ctx.shadowBlur = 14 * S; ctx.shadowColor = c0;
+        ctx.beginPath(); ctx.arc(x, y, 2.6 * S, 0, 7); ctx.fill();
+      }
+    } else if (k === "glitch") {
+      const fr = Math.floor(T * 14);
+      const split = [[c0, -1], [c1, 1], ["#ffffff", 0]];
+      for (const [c, side] of split) for (let i = 1; i < n; i++) {
+        const f = F(i), r = hsh(i, fr), jump = r > 0.82 ? (hsh(i + 7, fr) - 0.5) * 16 * S : 0, sh = side * 2.2 * S;
+        ctx.globalCompositeOperation = side ? "lighter" : "source-over";
+        seg([pts[i - 1].x + sh + jump, pts[i - 1].y], [pts[i].x + sh + jump, pts[i].y], c, (side ? 3.5 : 1.6) * S, f * (side ? 0.85 : 0.9), 0);
+      }
+      ctx.globalCompositeOperation = "source-over";
+    } else if (k === "flow") {
+      const cs = o.cols.length > 1 ? o.cols : null;
+      for (let i = 1; i < n; i++) {
+        const f = F(i), u = d[i] / 70 - T * 1.6;
+        let c;
+        if (cs) { const x = ((u % cs.length) + cs.length) % cs.length, a = Math.floor(x); c = mix(cs[a], cs[(a + 1) % cs.length], x - a); }
+        else c = "hsl(" + (((d[i] * 2.4 - T * 260) % 360) + 360) % 360 + ",95%,62%)";
+        seg(at(i - 1, 0), at(i, 0), c, 7 * S * (0.3 + 0.7 * f), f, 8 * S);
+      }
+    } else if (k === "beads") {
+      const sp = 13 * S, total = d[n - 1], shift = (T * 46) % sp;
+      let i = 1, b = 0;
+      for (let pos = total - shift; pos > 0; pos -= sp, b++) {
+        while (i > 1 && d[i - 1] > pos) i--;
+        while (i < n - 1 && d[i] < pos) i++;
+        const t0 = (pos - d[i - 1]) / ((d[i] - d[i - 1]) || 1), x = pts[i - 1].x + (pts[i].x - pts[i - 1].x) * t0, y = pts[i - 1].y + (pts[i].y - pts[i - 1].y) * t0, f = F(i);
+        ctx.globalAlpha = f; ctx.fillStyle = o.cols.length > 1 ? col(b) : c0; ctx.shadowBlur = 8 * S; ctx.shadowColor = ctx.fillStyle;
+        ctx.beginPath(); ctx.arc(x, y, (1.5 + 3.2 * f) * S, 0, 7); ctx.fill();
+      }
+    } else if (k === "scribble") {
+      const fr = Math.floor(T * 12);
+      for (let s2 = 0; s2 < 3; s2++) for (let i = 1; i < n; i++) {
+        const f = F(i), j = (q) => (hsh(q * 3 + s2, fr) - 0.5) * 7 * S;
+        seg([pts[i - 1].x + j(i - 1), pts[i - 1].y + j(i + 40)], [pts[i].x + j(i), pts[i].y + j(i + 41)], s2 === 1 && o.cols.length > 1 ? c1 : c0, 1.6 * S, f * 0.8, 0);
+      }
+    }
+    ctx.shadowBlur = 0; ctx.globalAlpha = 1;
+  }
   function drawSnake(now) {
     if (!last) return false;
     const N = 18;
@@ -507,6 +612,7 @@ function makeTrail(canvas) {
     if (clip) { const r = clip(); ctx.beginPath(); ctx.rect(r.left, r.top, r.width, r.height); ctx.clip(); }
     let busy = false;
     if (o.group === "line" && o.kind !== "snake") { drawLine(now); busy = pts.length > 1; }
+    if (o.group === "aline") { drawAnim(now); busy = pts.length > 1; }
     if (o.kind === "snake") busy = drawSnake(now);
     drawParts(dt); busy = busy || parts.length > 0;
     ctx.restore();
@@ -519,7 +625,7 @@ function makeTrail(canvas) {
       const now = performance.now();
       const dist = last ? Math.hypot(x - last.x, y - last.y) : 0;
       last = { x, y, t: now };
-      if (o.group === "line") pts.push({ x, y, t: now });
+      if (o.group === "line" || o.group === "aline") pts.push({ x, y, t: now });
       spawn(x, y, dist);
       if (!raf) raf = requestAnimationFrame(frame);
     },

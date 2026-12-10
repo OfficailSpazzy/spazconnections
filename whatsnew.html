@@ -41,7 +41,7 @@
 </main>
 <script type="module">
 import { UPDATES, markSeen } from "/js/news.js?v=12";
-import { mountSession } from "/js/session.js?v=9";
+import { mountSession } from "/js/session.js?v=10";
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let seen = "";
 try { seen = localStorage.getItem("sc_news_seen") || ""; } catch {}
