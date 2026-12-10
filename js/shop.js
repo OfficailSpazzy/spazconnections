@@ -1,6 +1,6 @@
-import { mountSession } from "/js/session.js?v=10";
+import { mountSession } from "/js/session.js?v=11";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
-import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=40";
+import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=41";
 import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";

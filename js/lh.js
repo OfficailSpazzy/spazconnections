@@ -1,6 +1,6 @@
 // Shared SpazConnections helpers: platforms, themes, page renderer and profile data.
 import { queryItems, insertItem, updateItem } from "/js/wix/items.js";
-import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=9";
+import { nameHtml, detailsHtml, applyExtras, CARDS, paletteOf } from "/js/extras.js?v=10";
 
 export const COLLECTION = "Profiles";
 export const USERNAME_RE = /^[a-z0-9_.-]{3,24}$/;
@@ -217,6 +217,14 @@ export function wireVideo(el) {
       vid.play().catch(() => {});
     }
   };
+  if (vid) vid.addEventListener("volumechange", () => { if (!vid.muted && !vid.paused) window.dispatchEvent(new Event("sc-sound")); });
+  if (vid) vid.addEventListener("play", () => { if (!vid.muted) window.dispatchEvent(new Event("sc-sound")); });
+  window.addEventListener("sc-music", () => {
+    if (vid) vid.muted = true;
+    if (yt && yt.contentWindow) yt.contentWindow.postMessage(JSON.stringify({ event: "command", func: "mute", args: [] }), "*");
+  });
+  // With background music on, the video stays muted (one sound at a time). Visitors can still unmute it.
+  if (el.querySelector(".bgm")) return;
   document.addEventListener("pointerdown", unmute, true);
   document.addEventListener("keydown", unmute, true);
 }
@@ -230,7 +238,8 @@ export function wireSound(el) {
   const bar = box.querySelector(".snd-bar i");
   if (!audio || !btn) return;
   btn.addEventListener("click", () => { if (audio.paused) audio.play().catch(() => {}); else audio.pause(); });
-  audio.addEventListener("play", () => { btn.innerHTML = PAUSE; btn.setAttribute("aria-label", "Pause"); });
+  audio.addEventListener("play", () => { btn.innerHTML = PAUSE; btn.setAttribute("aria-label", "Pause"); window.dispatchEvent(new Event("sc-sound")); });
+  window.addEventListener("sc-music", () => audio.pause());
   audio.addEventListener("pause", () => { btn.innerHTML = PLAY; btn.setAttribute("aria-label", "Play"); });
   audio.addEventListener("timeupdate", () => { if (audio.duration) bar.style.width = (audio.currentTime / audio.duration * 100) + "%"; });
   audio.addEventListener("ended", () => { bar.style.width = "0"; });
@@ -345,9 +354,11 @@ export function wireMusic(el, m) {
     // The tap that unlocks sound on the button itself just turns the sound on.
     if (Date.now() - unlockAt < 500 && on) return;
     on = !on;
-    if (on) start(); else stop();
+    if (on) { start(); window.dispatchEvent(new Event("sc-music")); } else stop();
     show();
   });
+  // One sound at a time: the music pauses when the sound player or video starts, and the other way round.
+  window.addEventListener("sc-sound", () => { if (on) { on = false; stop(); show(); } });
 }
 
 // Average colour around the edges of an image or video frame (for "match background").
@@ -844,7 +855,7 @@ export function renderPage(el, p, { preview = false } = {}) {
   const vars = resolveTheme(p.theme);
   for (const [k, v] of Object.entries(vars)) el.style.setProperty(k, v);
   el.style.background = pageBackground(p.theme);
-  el.style.paddingBottom = p.music && p.music.url ? "72px" : "";
+  el.style.paddingBottom = "";
   const name = p.displayName || p.username || "Your name";
   const initial = esc(name.trim().charAt(0).toUpperCase() || "?");
   const av = p.avatar && safeUrl(p.avatar)

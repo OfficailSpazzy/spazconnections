@@ -3,12 +3,13 @@ import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js
 import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
-} from "/js/lh.js?v=40";
-import { mountSession } from "/js/session.js?v=10";
+} from "/js/lh.js?v=41";
+import { mountSession } from "/js/session.js?v=11";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
-import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES, COLOR_ITEMS, COLOR_BASE, LOCK_SKIP_DEFAULT } from "/js/extras.js?v=9";
+import { findConflicts, STYLE_BORDER } from "/js/conflicts.js?v=1";
+import { NAME_FONTS, NAME_FX, BIO_FX, AV_SHAPES, AV_SIZES, AV_FX, CARDS, BTN_STYLES, BTN_HOVER, BG_FX, CURSORS, TRAILS, INTROS, TAB_FX, BADGES, PALETTES, cursorDemo, TRAIL_GROUPS, TRAIL_SIZES, COLOR_ITEMS, COLOR_BASE, LOCK_SKIP_DEFAULT } from "/js/extras.js?v=10";
 
 mountSession(document.getElementById("session"), { dashboardLink: false });
 document.getElementById("fonts").href = FONT_LINK;
@@ -130,7 +131,53 @@ $("copyBtn").addEventListener("click", async () => {
   }
 });
 
+// ---- Clashing settings: listed above the editor; a new clash asks which one to turn off.
+let knownConflicts = null;
+function conflictHtml(c, i) {
+  return '<div class="cf' + (c.warn ? "" : " block") + '"><b><span aria-hidden="true">' + (c.warn ? "⚠️" : "⛔") + "</span>" + esc(c.title) + "</b><p>" + esc(c.msg) + (c.warn ? "" : " Turn one off to save.") + '</p><div class="cf-btns">'
+    + c.opts.map((o, j) => '<button type="button" class="btn sm' + (j ? " ghost" : "") + '" data-cf="' + i + ":" + j + '">' + esc(o.label) + "</button>").join("") + "</div></div>";
+}
+function fixConflict(i, j) {
+  const c = findConflicts(draft)[i];
+  if (!c || !c.opts[j]) return;
+  draft.theme = c.opts[j].fix(Object.assign({}, draft.theme));
+  const y = scrollY; renderPanel(); scrollTo(scrollX, y);
+  touch();
+  toast("Done: " + c.opts[j].label.toLowerCase());
+}
+function askConflict(c) {
+  if (document.querySelector(".cf-modal")) return;
+  const i = findConflicts(draft).findIndex((x) => x.id === c.id);
+  const m = document.createElement("div");
+  m.className = "modal cf-modal";
+  m.innerHTML = '<div class="card" role="dialog" aria-modal="true" aria-labelledby="cfT"><h2 id="cfT" style="font-size:19px">These two settings clash</h2>'
+    + '<p class="sub" style="margin-top:6px"><b>' + esc(c.title) + "</b><br>" + esc(c.msg) + "</p><p class=\"sub\" style=\"margin-top:8px\">Which one do you want to turn off?</p>"
+    + '<div class="cf-btns">' + c.opts.map((o, j) => '<button type="button" class="btn' + (j ? " ghost" : "") + '" data-cf="' + i + ":" + j + '">' + esc(o.label) + "</button>").join("")
+    + '<button type="button" class="btn ghost" data-cfclose>Decide later</button></div></div>';
+  document.body.appendChild(m);
+  m.addEventListener("click", (e) => {
+    const b = e.target.closest("[data-cf],[data-cfclose]");
+    if (!b && e.target !== m) return;
+    m.remove();
+    if (b && b.dataset.cf) { const [a, z] = b.dataset.cf.split(":").map(Number); fixConflict(a, z); }
+  });
+}
+function renderConflicts(ask) {
+  const list = findConflicts(draft), box = $("conflicts");
+  if (box) box.innerHTML = list.map(conflictHtml).join("");
+  const ids = new Set(list.map((c) => c.id));
+  if (ask && knownConflicts) { const fresh = list.find((c) => !c.warn && !knownConflicts.has(c.id)); if (fresh) askConflict(fresh); }
+  knownConflicts = ids;
+  return list;
+}
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("#conflicts [data-cf]");
+  if (!b) return;
+  const [i, j] = b.dataset.cf.split(":").map(Number);
+  fixConflict(i, j);
+});
 function touch(mark = true) {
+  renderConflicts(mark);
   if (mark) dirty = JSON.stringify(draft) !== JSON.stringify(saved);
   $("savebar").classList.toggle("show", dirty);
   renderPage($("preview"), draft, { preview: true });
@@ -316,7 +363,8 @@ function lookHtml() {
     + "</div>";
   return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
 
-    + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Outlined buttons<input type="checkbox" data-outline' + (c.outline ? " checked" : "") + "></label></div>"
+    + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Outlined buttons<input type="checkbox" data-outline' + (c.outline && !STYLE_BORDER.includes(t.btnStyle) ? " checked" : "") + (STYLE_BORDER.includes(t.btnStyle) ? " disabled" : "") + "></label>"
+    + (STYLE_BORDER.includes(t.btnStyle) ? '<p class="hint" style="margin-top:6px">Your button style draws its own border, so Outlined buttons is off. Pick the Theme button style to use it.</p>' : "") + "</div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
     + styleExtrasHtml();
@@ -333,7 +381,7 @@ function ccRow(k, label, c, cs) {
   c = c || themeColors(); cs = cs || colorsState();
   const locked = !!cs.lock, skip = new Set(cs.skip);
   const fallback = { bg: "#0f0f17", text: "#ffffff", btn: "#1e1e2e", btnText: "#ffffff" };
-  const v = COLOR_BASE[k] ? tHex(c[k], fallback[k]) : tHex(cs.c[k], "");
+  const v = COLOR_BASE[k] ? tHex(c[k], fallback[k]) : tHex(cs.c[k], "") || (k === "glow" ? tHex(draft.theme.fxColor, "") : "");
   const inLock = locked && !skip.has(k), isSet = !!v;
   const guess = { btnBorder: c.btnText, icons: c.btnText, card: c.bg, bg2: c.bg, music: "#0f0f14", search: "#14141c", verified: "#3b82f6" }[k] || c.text;
   const pickBox = '<input type="color" data-ccown="' + k + '" value="' + (v || tHex(guess, "#ffffff")) + '"' + (v ? "" : ' class="unset"') + ' aria-label="' + esc(label) + ' color">';
@@ -438,7 +486,7 @@ function effectsHtml() {
     + '<div class="block"><p class="sec">Profile picture decoration <span class="count">' + (Object.keys(RINGS).length - 1) + ' styles</span></p>' + pickerHtml(RINGS, RING_GROUPS, t.ring, "ringSel", "rstep", "Picture decoration")
     + (t.ring === "custom" ? '<div class="field" style="margin:14px 0 0"><label for="ringEmoji">Emoji that circle your picture</label><input class="inp" id="ringEmoji" maxlength="24" placeholder="🍕⭐" value="' + esc(t.ringEmoji || "") + '"></div>' : "") + "</div>"
     + '<div class="block"><p class="sec">Button animation</p><div class="opts">' + pick(BTNFX, "btnFx", "data-btnfx", t.btnFx) + "</div></div>"
-    + (t.palette === "custom" ? "" : '<div class="block"><p class="sec">Glow color</p><div class="colors"><label>Neon/Gamer frames, ears and picture glow<input type="color" id="fxColor" value="' + hex + '"></label></div></div>')
+
     + effectsExtrasHtml();
 }
 
@@ -872,6 +920,8 @@ saveBtn.addEventListener("click", async () => {
     toast("Fix the link marked in red first");
     return;
   }
+  const clash = findConflicts(draft).find((c) => !c.warn);
+  if (clash) { askConflict(clash); return; }
   saveBtn.disabled = true;
   $("saveText").textContent = "Saving…";
   try {
@@ -1186,7 +1236,7 @@ panel.addEventListener("click", (e) => {
     if (b.dataset.ccmode === "lock" && !cs.lock) { cs.lock = cs.last || tHex((draft.theme.custom || {}).text, "") || "#7c5cff"; cs.last = cs.lock; }
     else if (b.dataset.ccmode === "each") cs.lock = "";
     else if (b.dataset.ccsw) { cs.lock = cs.last = b.dataset.ccsw; }
-    else if (b.dataset.ccreset) delete cs.c[b.dataset.ccreset];
+    else if (b.dataset.ccreset) { delete cs.c[b.dataset.ccreset]; if (b.dataset.ccreset === "glow") { const t2 = Object.assign({}, draft.theme); delete t2.fxColor; draft.theme = t2; } }
     else if (b.dataset.ccall) cs.skip = b.dataset.ccall === "1" ? [] : COLOR_ITEMS.flatMap(([, l]) => l.map((x) => x[0]));
     else if (b.dataset.ccclear) { if (!confirm("Set every color back to your theme's colors?")) return; cs.c = {}; const t = Object.assign({}, draft.theme); delete t.custom; draft.theme = t; }
     setColors(cs);

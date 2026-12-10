@@ -223,6 +223,10 @@ export function colorMap(t) {
   }
   return out;
 }
+// Brightness of a color (0-255); works on #hex only, other values count as unknown.
+function lum(h) { if (!/^#[0-9a-f]{6}$/i.test(h || "")) return -1; const n = parseInt(h.slice(1), 16); return ((n >> 16) * 299 + ((n >> 8) & 255) * 587 + (n & 255) * 114) / 1000; }
+function tooClose(a, b) { const x = lum(a), y = lum(b); return x >= 0 && y >= 0 && Math.abs(x - y) < 45 && Math.abs(parseInt(a.slice(1, 3), 16) - parseInt(b.slice(1, 3), 16)) < 70; }
+function flipOf(bg) { return lum(bg) > 150 ? "#111111" : "#ffffff"; }
 // Lighter / darker versions of a color, for effects that need a few shades.
 export function shade(h, amt) {
   const n = parseInt(h.slice(1), 16), to = amt > 0 ? 255 : 0, a = Math.abs(amt);
@@ -259,6 +263,14 @@ function loadFont(key) {
 }
 
 // ---- called by renderPage after the page HTML is in place
+// The entrance animation runs once, then steps aside so button and picture animations can run
+// (they share the same CSS animation slot, so the entrance would otherwise block them forever).
+export function finishIntro(el) {
+  clearTimeout(el._introT);
+  if (!el.dataset.intro || el.dataset.intro === "none") return;
+  const n = el.querySelectorAll("[data-k], .lk").length;
+  el._introT = setTimeout(() => { el.dataset.intro = "none"; }, 1100 + n * 90);
+}
 function applyColors(el, t, fixed) {
   const cm = colorMap(t), set = (k, v) => el.style.setProperty(k, v);
   // With the lock on, unticked things with no color of their own keep the theme's color
@@ -272,11 +284,18 @@ function applyColors(el, t, fixed) {
   }
   el.dataset.cc = Object.keys(cm).join(" ");
   for (const [k, v] of Object.entries(cm)) set("--c-" + k, v);
+  // Locked text that ends up the same color as the background behind it flips to black or white.
+  if (hex(cs.lock, "")) {
+    const bgc = cm.bg || el.style.getPropertyValue("--p-bg").trim();
+    const btnc = cm.btn || el.style.getPropertyValue("--p-btn").trim();
+    for (const k of ["text", "name", "handle", "bio", "details", "badges"]) if (cm[k] && tooClose(cm[k], bgc)) cm[k] = flipOf(bgc);
+    for (const k of ["btnText", "icons"]) if (cm[k] && tooClose(cm[k], btnc)) cm[k] = flipOf(btnc);
+  }
   if (cm.bg) { set("--p-bg", cm.bg); if (!t.bgImage) el.style.background = cm.bg; else el.style.background = String(el.style.background).replace(/,\s*(#[0-9a-f]{3,8}|rgb[^)]*\))\s*$/i, ", " + cm.bg); }
   if (cm.text) set("--p-text", cm.text);
   if (cm.btn) set("--p-btn", cm.btn);
   if (cm.btnText) set("--p-btn-text", cm.btnText);
-  if (cm.btnBorder) set("--p-border", "2px solid " + cm.btnBorder);
+  if (cm.btnBorder && el.style.getPropertyValue("--p-border").trim() !== "0") set("--p-border", "2px solid " + cm.btnBorder);
   if (cm.glow) set("--fxc", cm.glow);
   if (cm.name) { set("--n1", cm.name); set("--n2", shade(cm.name, 0.4)); }
   if (cm.emoji) { set("--tint", tintFilter(cm.emoji)); el.dataset.tint = "1"; }
@@ -301,6 +320,7 @@ export function applyExtras(el, p, preview, baseBg) {
   d.align = t.align === "left" ? "left" : "center";
   d.bgfx = pick(BG_FX, t.bgFx, "none");
   d.intro = pick(INTROS, t.intro, "none");
+  finishIntro(el);
   d.brand = t.brandIcons ? "1" : "";
   el.style.setProperty("--n1", hex(t.nameC1, "#ff5ec4"));
   el.style.setProperty("--n2", hex(t.nameC2, "#7c5cff"));
@@ -389,7 +409,7 @@ function wireTilt(el) {
 
 // ---- cursor trail engine (one canvas, smooth 60fps, sleeps when nothing is moving)
 const FIRE = ["#fff3b0", "#ffc300", "#ff7b00", "#ff3c00", "#b0101e"];
-function cursorChar(t) { return t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : ""; }
+export function cursorChar(t) { return t.cursor === "custom" ? graphemes(t.cursorEmoji || "")[0] || "" : CURSORS[t.cursor] && t.cursor !== "none" ? t.cursor : ""; }
 function trailOpts(t, color) {
   const pal = paletteOf(t);
   const kind = pick(TRAILS, t.trail, "none");
@@ -713,7 +733,7 @@ export function wirePublicExtras(el, p, onEnter) {
       s.classList.add("gone");
       document.documentElement.style.overflow = "";
       el.classList.add("entered");
-      if (intro && intro !== "none") requestAnimationFrame(() => { el.dataset.intro = intro; });
+      if (intro && intro !== "none") requestAnimationFrame(() => { el.dataset.intro = intro; finishIntro(el); });
       setTimeout(() => s.remove(), 700);
       if (onEnter) onEnter();
     }, { once: true });

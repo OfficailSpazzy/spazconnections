@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://cdn.jsdelivr.net">
 <link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/app.css?v=33">
+<link rel="stylesheet" href="/app.css?v=34">
 <style>
 body{overflow-x:hidden;background:transparent}
 .bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none}
@@ -55,7 +55,7 @@ body{overflow-x:hidden;background:transparent}
 .tag .ti{width:26px;height:26px;border-radius:8px;display:grid;place-items:center;background:var(--ink);color:#fff}
 .tag .ti .logo{display:block;width:14px;height:14px;background:currentColor;-webkit-mask:var(--logo) center/contain no-repeat;mask:var(--logo) center/contain no-repeat}
 .tag.t1{left:-52px;top:24%;animation-delay:1.8s,2.4s}
-.tag.t2{right:-44px;top:60%;animation-delay:2s,3s}
+.tag.t2{right:-44px;bottom:-18px;animation-delay:2s,3s}
 @keyframes bob{50%{transform:translateY(-6px)}}
 .marquee{overflow:hidden;padding:20px 0;border-block:1px solid var(--line);background:rgba(255,255,255,.45);-webkit-mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent);mask:linear-gradient(90deg,transparent,#000 12%,#000 88%,transparent)}
 .track{display:flex;gap:44px;width:max-content;animation:slide 30s linear infinite}
@@ -86,7 +86,7 @@ footer{text-align:center;color:var(--mute);font-size:13px;padding:0 16px 40px}
   .lede,.claim{margin-left:auto;margin-right:auto}
   .claim span{font-size:14px}
   .grid{grid-template-columns:1fr}
-  .tag.t1{left:-20px}.tag.t2{right:-16px}
+  .tag.t1{left:-14px;top:-16px}.tag.t2{right:-6px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}

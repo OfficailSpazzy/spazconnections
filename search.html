@@ -7,7 +7,7 @@
 <meta name="description" content="Find people on SpazConnections by their username or the usernames on their links.">
 <meta name="theme-color" content="#fafaf9">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/app.css?v=33">
+<link rel="stylesheet" href="/app.css?v=34">
 <style>
 .wrap{max-width:640px;margin:0 auto;padding:32px max(4vw,16px) 80px}
 .hero h1{font-size:28px;font-weight:700;letter-spacing:-.02em}
@@ -47,8 +47,8 @@
 </main>
 <script type="module">
 import { api } from "/js/server.js?v=2";
-import { esc, safeUrl, PLATFORMS, pageUrl } from "/js/lh.js?v=40";
-import { mountSession } from "/js/session.js?v=10";
+import { esc, safeUrl, PLATFORMS, pageUrl } from "/js/lh.js?v=41";
+import { mountSession } from "/js/session.js?v=11";
 mountSession(document.getElementById("session"));
 const q = document.getElementById("q"), res = document.getElementById("res"), status = document.getElementById("status");
 let timer = 0, seq = 0;

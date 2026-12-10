@@ -9,8 +9,8 @@
 <meta name="theme-color" content="#fafaf9">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link id="fonts" rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap">
-<link rel="stylesheet" href="/app.css?v=33">
-<link rel="stylesheet" href="/extras.css?v=8">
+<link rel="stylesheet" href="/app.css?v=34">
+<link rel="stylesheet" href="/extras.css?v=9">
 <style>
 .shell{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:40px;max-width:1080px;margin:0 auto;padding:24px max(4vw,16px) 120px}
 .shell>*{min-width:0}
@@ -167,6 +167,17 @@
 .cc-sw{display:flex;flex-wrap:wrap;gap:8px}
 .cc-sw button{width:30px;height:30px;border-radius:50%;border:0;cursor:pointer;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .cc-sw button[aria-pressed="true"]{box-shadow:0 0 0 2px var(--surface),0 0 0 4px var(--ink)}
+#conflicts:empty{display:none}
+#conflicts{display:grid;gap:10px;margin-bottom:14px}
+.cf{border:1.5px solid #f59e0b;background:#fffbeb;border-radius:var(--r);padding:12px 14px;display:grid;gap:8px}
+.cf.block{border-color:#ef4444;background:#fef2f2}
+.cf b{font-size:14px;display:flex;gap:8px;align-items:flex-start}
+.cf p{font-size:13px;color:var(--ink2);margin:0}
+.cf .cf-btns{display:flex;flex-wrap:wrap;gap:6px}
+.cf .cf-btns .btn{height:34px;font-size:13px}
+.cf-modal .card{max-width:420px}
+.cf-modal .cf-btns{display:grid;gap:8px;margin-top:14px}
+.cf-modal .cf-btns .btn{width:100%}
 </style>
 </head>
 <body>
@@ -193,6 +204,7 @@
       <button type="button" class="cog" data-tab="settings" aria-selected="false" aria-label="Settings" title="Settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
       <a class="cog" href="/help.html" aria-label="Help" title="Help"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></svg></a>
     </div>
+    <div id="conflicts" aria-live="polite"></div>
     <div id="panel"></div>
   </section>
   <aside class="side">
