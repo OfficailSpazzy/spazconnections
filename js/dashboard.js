@@ -934,7 +934,8 @@ function detailsEditHtml() {
     + '<div class="field"><label>Badges <span class="hint">(pick up to 8)</span></label><div class="opts">' + badges + "</div></div>"
     + '<label class="toggle">Show how many people viewed my page<input type="checkbox" data-tcheck="showViews"' + (draft.theme.showViews ? " checked" : "") + "></label>"
     + '<p class="sec" style="margin-top:18px">Search</p>'
-    + '<label class="toggle">Show my page in search<input type="checkbox" data-about-check="search"' + (a.search !== false ? " checked" : "") + "></label>"
+    + '<label class="toggle">Search button on my page (🔍 in the top corner)<input type="checkbox" data-about-check="searchBtn"' + (a.searchBtn !== false ? " checked" : "") + "></label>"
+    + '<label class="toggle" style="margin-top:8px">Show my page in search<input type="checkbox" data-about-check="search"' + (a.search !== false ? " checked" : "") + "></label>"
     + '<label class="toggle" style="margin-top:8px">Let people find me by the usernames in my links<input type="checkbox" data-about-check="linkSearch"' + (a.linkSearch !== false && a.search !== false ? " checked" : "") + (a.search === false ? " disabled" : "") + "></label>"
     + '<p class="hint" style="margin-top:6px">Search finds your @' + esc(draft.username || "username") + ' and, if the second switch is on, handles like your TikTok or Instagram @. Changes show up in search within about 5 minutes.</p>'
     + "</div>";

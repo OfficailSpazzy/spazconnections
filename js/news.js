@@ -6,6 +6,7 @@ export const UPDATES = [
     id: "2026-12-10", date: "December 10, 2026", title: "Search",
     items: [
       ["🔍", "Find people", "Search by SpazConnections username or display name, or by the usernames on their links, like their TikTok or Instagram @. Tap the magnifying glass at the top."],
+      ["🔎", "Search from any page", "Every page has a small 🔍 button in the top corner, so visitors can search without leaving. Owners can hide it in ⚙ Settings."],
       ["🙈", "You're in control", "Don't want to be found? Turn off search, or just link-username search, in ⚙ Settings under Profile details."]
     ]
   },
