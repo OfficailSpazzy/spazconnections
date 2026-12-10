@@ -1,3 +1,4 @@
+import "/js/visit.js?v=1";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=41";
@@ -475,7 +476,8 @@ $("help").addEventListener("click", async (e) => {
 
 function switchTab(t) {
   document.querySelectorAll(".seg [data-t]").forEach((b) => b.setAttribute("aria-selected", b.dataset.t === t));
-  for (const k of ["accounts", "reports", "shop", "help", "site"]) $("tab-" + k).hidden = k !== t;
+  for (const k of ["accounts", "reports", "shop", "help", "visitors", "site"]) $("tab-" + k).hidden = k !== t;
+  if (t === "visitors" && !visitData) loadVisitors();
 }
 document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
@@ -509,3 +511,98 @@ function onState(s) {
 }
 subscribeMember(onState);
 onState(getMemberState());
+
+// ---- Visitors: everyone who opens a page, grouped by device, with their account if they have one.
+let visitData = null, visitPages = 5;
+const fmtTime = (iso) => { const d = new Date(iso); return isNaN(d) ? "" : d.toLocaleString([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); };
+async function loadVisitors() {
+  $("visitors").innerHTML = '<p class="hint">Loading visitors…</p>';
+  try { visitData = await api("/admin/visits?pages=" + visitPages, { auth: true }); }
+  catch (e) { $("visitors").innerHTML = '<p class="hint">Couldn\'t load visitors: ' + esc(e.message || "error") + "</p>"; return; }
+  $("vMore").hidden = !visitData.more;
+  renderVisitors();
+}
+function visitorGroups() {
+  const d = visitData, groups = new Map();
+  for (const v of d.visits) {
+    const key = v.visitor || "ip:" + v.ip;
+    if (!groups.has(key)) groups.set(key, { key, visits: [] });
+    groups.get(key).visits.push(v);
+  }
+  return [...groups.values()].map((g) => {
+    const last = g.visits[0], mid = g.visits.find((v) => v.member)?.member || d.linked[g.key] || "";
+    return Object.assign(g, { last, member: mid, acct: mid ? d.members[mid] : null, prof: mid ? d.profiles[mid] : null, loggedNow: !!last.member });
+  });
+}
+function renderVisitors() {
+  if (!visitData) return;
+  const all = visitorGroups(), day = Date.now() - 86400000;
+  const today = all.filter((g) => new Date(g.last.at) > day);
+  $("vstats").innerHTML = [[all.length, "Visitors"], [visitData.visits.length, "Page views"], [today.length, "Visitors today"], [all.filter((g) => g.member).length, "With an account"]]
+    .map(([n, l]) => "<div><b>" + n + "</b><span>" + l + "</span></div>").join("");
+  const q = $("vq").value.trim().toLowerCase(), f = $("vfilter").value;
+  const list = all.filter((g) => {
+    if (f === "acct" && !g.member) return false;
+    if (f === "noacct" && g.member) return false;
+    if (f === "today" && new Date(g.last.at) <= day) return false;
+    if (!q) return true;
+    const a = g.acct || {}, p = g.prof || {};
+    const hay = [a.email, a.firstName, a.lastName, a.nickname, p.username, p.displayName, g.member].concat(g.visits.flatMap((v) => [v.ip, v.city, v.region, v.country, v.path, v.ref, v.device, v.browser])).join(" ").toLowerCase();
+    return hay.includes(q);
+  });
+  if (!list.length) { $("visitors").innerHTML = '<p class="hint">' + (all.length ? "No visitors match." : "No visits logged yet. They show up here as people open the site.") + "</p>"; return; }
+  $("visitors").innerHTML = '<div class="list">' + list.slice(0, 300).map((g) => {
+    const a = g.acct, p = g.prof, l = g.last;
+    const name = p && p.username ? "@" + p.username : a && (a.nickname || a.email) ? (a.nickname || a.email) : "Visitor " + g.key.slice(0, 6);
+    const place = [l.city, l.region, l.country].filter(Boolean).join(", ");
+    const pic = p && p.avatar ? '<img src="' + esc(p.avatar) + '" alt="">' : '<span class="ph">' + esc((name.replace("@", "")[0] || "?").toUpperCase()) + "</span>";
+    return '<div class="acct" data-vk="' + esc(g.key) + '"><div class="acct-row">' + pic
+      + '<div class="who"><b>' + esc(name) + '</b><small>' + esc([l.device, l.browser, place].filter(Boolean).join(" · ")) + "</small></div>"
+      + '<div class="flags">' + (g.member ? '<span class="vtag acct">Account' + (g.loggedNow ? "" : " (seen before)") + "</span>" : '<span class="vtag">No account</span>') + "<span>" + esc(ago(l.at)) + "</span><span>" + g.visits.length + (g.visits.length === 1 ? " view" : " views") + "</span></div>"
+      + '<svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 6 6 6-6 6"/></svg></div></div>';
+  }).join("") + "</div>";
+}
+function visitorBody(g) {
+  const a = g.acct, p = g.prof, l = g.last;
+  const row = (k, v) => (v ? "<dt>" + esc(k) + "</dt><dd>" + v + "</dd>" : "");
+  let acctHtml;
+  if (!g.member) acctHtml = '<p class="hint">No account. They haven\'t logged in on this device.</p>';
+  else if (!a || a.missing) acctHtml = '<p class="hint">Account ' + esc(g.member) + " (deleted or couldn\'t be loaded).</p>";
+  else acctHtml = '<dl class="vkv">'
+    + row("Page", p && p.username ? '<a href="/p.html?u=' + encodeURIComponent(p.username) + '" target="_blank" rel="noopener">@' + esc(p.username) + "</a>" + (p.displayName ? " · " + esc(p.displayName) : "") : "No page yet")
+    + row("Email", esc(a.email) + (a.email ? (a.emailVerified ? " ✓ verified" : " (not verified)") : ""))
+    + row("Name", esc([a.firstName, a.lastName].filter(Boolean).join(" ")))
+    + row("Nickname", esc(a.nickname))
+    + row("Other emails", esc((a.emails || []).filter((e) => e !== a.email).join(", ")))
+    + row("Phone", esc((a.phones || []).join(", ")))
+    + row("Birthday", esc(a.birthdate))
+    + row("Company", esc([a.company, a.jobTitle].filter(Boolean).join(" · ")))
+    + row("Status", esc([a.status, a.activity, a.privacy].filter(Boolean).join(" · ").toLowerCase()))
+    + row("Joined", esc(fmtTime(a.created)))
+    + row("Last login", esc(fmtTime(a.lastLogin)))
+    + row("Member ID", "<code>" + esc(a.id) + "</code>")
+    + "</dl>";
+  const dev = '<dl class="vkv">' + row("Device", esc([l.device, l.browser].filter(Boolean).join(" · "))) + row("Screen", esc(l.screen)) + row("IP address", esc(l.ip))
+    + row("Location", esc([l.city, l.region, l.country].filter(Boolean).join(", "))) + row("Internet", esc(l.isp)) + row("Language", esc(l.lang)) + row("Time zone", esc(l.tz))
+    + row("First seen", esc(fmtTime(g.visits[g.visits.length - 1].at))) + row("Browser info", "<small>" + esc(l.ua) + "</small>") + row("Device ID", "<code>" + esc(g.key) + "</code>") + "</dl>";
+  const hist = '<div class="vhist">' + g.visits.slice(0, 60).map((v) => "<div><span>" + esc(fmtTime(v.at)) + "</span><span>" + esc(v.path || "/") + (v.member ? " · logged in" : "")
+    + (v.ref ? "<small>from " + esc(v.ref) + "</small>" : "") + (v.ip !== l.ip ? "<small>" + esc([v.ip, v.city, v.device].filter(Boolean).join(" · ")) + "</small>" : "") + "</span></div>").join("") + "</div>";
+  return '<div class="acct-body"><div><p class="sec">Account</p>' + acctHtml + '</div><div><p class="sec">Device</p>' + dev + '</div><div><p class="sec">Visits (' + g.visits.length + ")</p>" + hist + "</div></div>";
+}
+$("visitors").addEventListener("click", (e) => {
+  const r = e.target.closest(".acct-row");
+  if (!r || e.target.closest("a")) return;
+  const box = r.parentElement, open = !box.classList.contains("open");
+  box.classList.toggle("open", open);
+  const body = box.querySelector(".acct-body");
+  if (body) body.remove();
+  if (open) { const g = visitorGroups().find((x) => x.key === box.dataset.vk); if (g) box.insertAdjacentHTML("beforeend", visitorBody(g)); }
+});
+for (const id of ["vq", "vfilter"]) $(id).addEventListener("input", renderVisitors);
+$("vRefresh").addEventListener("click", loadVisitors);
+$("vMore").addEventListener("click", () => { visitPages = Math.min(20, visitPages + 5); loadVisitors(); });
+$("vClear").addEventListener("click", async () => {
+  if (!confirm("Delete every logged visit? This can't be undone.")) return;
+  try { const r = await api("/admin/visits/clear", { method: "POST", auth: true, body: {} }); toast("Removed " + r.removed + " visits."); visitData = null; loadVisitors(); }
+  catch (e) { toast("Couldn't clear: " + (e.message || "error")); }
+});

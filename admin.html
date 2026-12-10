@@ -21,7 +21,10 @@
 .stat b{display:block;font-size:20px;font-weight:700;letter-spacing:-.01em}
 .stat span{font-size:13px;color:var(--mute)}
 .stat .dot{display:inline-block;width:6px;height:6px;border-radius:50%;background:var(--err);margin-left:6px;vertical-align:3px}
-.seg{max-width:620px;margin-bottom:24px}
+.seg{max-width:720px;margin-bottom:24px}
+.seg[role="tablist"]{overflow-x:auto;scrollbar-width:none;grid-auto-columns:max-content}
+.seg[role="tablist"]::-webkit-scrollbar{display:none}
+@media (min-width:641px){.seg[role="tablist"]{grid-auto-columns:1fr}}
 .hreq{padding:14px 16px;display:grid;gap:8px}
 .hreq+.hreq{border-top:1px solid var(--line)}
 .hreq.closed{opacity:.6}
@@ -126,6 +129,21 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   .three{grid-template-columns:1fr 1fr}.three .field:first-child{grid-column:1/-1}
   .view{grid-template-columns:1fr}.pv-col{position:static}
 }
+.vstats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.vstats div{background:var(--surface);border:1px solid var(--line);border-radius:var(--r-sm);padding:10px 12px}
+.vstats b{display:block;font-size:20px;font-weight:700}.vstats span{font-size:12px;color:var(--mute)}
+.vtools{grid-template-columns:minmax(0,1fr) 170px auto}
+.vbtns{display:flex;gap:6px}
+.vtag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font-size:12px;font-weight:600;background:var(--line2);color:var(--ink2);white-space:nowrap}
+.vtag.acct{background:#dcfce7;color:#166534}
+.vkv{display:grid;grid-template-columns:130px minmax(0,1fr);gap:6px 12px;font-size:14px}
+.vkv dt{color:var(--mute)}.vkv dd{margin:0;word-break:break-word}
+.vhist{display:grid;gap:0;border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden}
+.vhist div{display:grid;grid-template-columns:110px minmax(0,1fr);gap:10px;padding:8px 12px;font-size:13px}
+.vhist div+div{border-top:1px solid var(--line)}
+.vhist small{display:block;color:var(--mute);word-break:break-all}
+.linkbtn{background:none;border:0;padding:0;font:600 13px Inter,system-ui,sans-serif;color:var(--hi,#7c5cff);cursor:pointer}
+@media (max-width:640px){.vstats{grid-template-columns:repeat(2,minmax(0,1fr))}.vtools{grid-template-columns:1fr 1fr}.vtools #vq{grid-column:1/-1}.vkv{grid-template-columns:100px minmax(0,1fr)}.vhist div{grid-template-columns:84px minmax(0,1fr)}}
 </style>
 </head>
 <body>
@@ -142,6 +160,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
     <button type="button" role="tab" data-t="reports" aria-selected="false">Reports<span class="n" id="repN"></span></button>
     <button type="button" role="tab" data-t="shop" aria-selected="false">Shop<span class="n" id="appN"></span></button>
     <button type="button" role="tab" data-t="help" aria-selected="false">Help<span class="n" id="helpN"></span></button>
+    <button type="button" role="tab" data-t="visitors" aria-selected="false">Visitors</button>
     <button type="button" role="tab" data-t="site" aria-selected="false">Site</button>
   </div>
   <section id="tab-accounts">
@@ -168,6 +187,16 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   <section id="tab-help" hidden>
     <div class="rep-tools"><label class="check"><input type="checkbox" id="helpAll"> Show finished</label></div>
     <div id="help"></div>
+  </section>
+  <section id="tab-visitors" hidden>
+    <div class="vstats" id="vstats"></div>
+    <div class="tools vtools">
+      <input class="inp" id="vq" placeholder="Search name, email, @, IP, city, page" autocomplete="off">
+      <select class="inp" id="vfilter" aria-label="Filter"><option value="all">Everyone</option><option value="acct">Has an account</option><option value="noacct">No account</option><option value="today">Today</option></select>
+      <div class="vbtns"><button type="button" class="btn sm ghost" id="vRefresh">Refresh</button><button type="button" class="btn sm ghost" id="vMore">Load more</button></div>
+    </div>
+    <div id="visitors"><p class="hint">Open this tab to load visitors.</p></div>
+    <p class="hint" style="margin-top:14px">Every page load on the site is logged. "Has an account" shows when the visitor was logged in on this visit or any earlier one on the same device. <button type="button" class="linkbtn" id="vClear">Clear the log</button></p>
   </section>
   <section id="tab-site" hidden>
     <div class="block">

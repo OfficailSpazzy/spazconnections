@@ -1,3 +1,4 @@
+import "/js/visit.js?v=1";
 import { moderate, loadModeration, announcementHtml, sendReport, REPORT_REASONS } from "/js/mod.js?v=33";
 import { wirePublicExtras } from "/js/extras.js?v=10";
 import { addPageSearch } from "/js/psearch.js?v=1";

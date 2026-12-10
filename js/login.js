@@ -1,3 +1,4 @@
+import "/js/visit.js?v=1";
 import { getMemberState, subscribeMember } from "/js/wix/member-store.js";
 import { signUp, signIn, verifyCode, mountCaptcha, preloadCaptcha, setReturnTo } from "/js/memberauth.js?v=7";
 import { accessToken } from "/js/wix/client.js";

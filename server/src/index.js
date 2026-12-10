@@ -172,6 +172,27 @@ async function sendReset(env, memberId) {
 }
 const helpShape = (r) => ({ _id: r._id, kind: r.kind, username: r.username, wanted: r.wanted, status: r.status || "open", note: r.note || "", _createdDate: r._createdDate });
 
+// ---------- visitor log ----------
+// One row per page load in the admin-only Visits table.
+function deviceOf(ua) {
+  const u = String(ua || "");
+  const device = /iPad/.test(u) ? "iPad" : /iPhone/.test(u) ? "iPhone" : /Android/.test(u) ? (/Mobile/.test(u) ? "Android phone" : "Android tablet")
+    : /CrOS/.test(u) ? "Chromebook" : /Windows/.test(u) ? "Windows PC" : /Macintosh|Mac OS X/.test(u) ? "Mac" : /Linux/.test(u) ? "Linux PC" : /bot|crawl|spider|preview/i.test(u) ? "Bot" : "Unknown";
+  const browser = /bot|crawl|spider/i.test(u) ? "Bot" : /Edg\//.test(u) ? "Edge" : /OPR\/|Opera/.test(u) ? "Opera" : /SamsungBrowser/.test(u) ? "Samsung Internet" : /CriOS|Chrome\//.test(u) ? "Chrome"
+    : /FxiOS|Firefox\//.test(u) ? "Firefox" : /Instagram/.test(u) ? "Instagram app" : /TikTok|musical_ly/i.test(u) ? "TikTok app" : /Safari\//.test(u) ? "Safari" : "Other";
+  return { device, browser };
+}
+function memberInfo(mb) {
+  if (!mb) return null;
+  const c = mb.contact || {}, pr = mb.profile || {};
+  return {
+    id: mb.id, email: mb.loginEmail || "", emailVerified: !!mb.loginEmailVerified, status: mb.status || "", activity: mb.activityStatus || "", privacy: mb.privacyStatus || "",
+    nickname: pr.nickname || "", slug: pr.slug || "", photo: (pr.photo && pr.photo.url) || "",
+    firstName: c.firstName || "", lastName: c.lastName || "", phones: c.phones || [], emails: c.emails || [], birthdate: c.birthdate || "", company: c.company || "", jobTitle: c.jobTitle || "",
+    created: mb.createdDate || "", updated: mb.updatedDate || "", lastLogin: mb.lastLoginDate || ""
+  };
+}
+
 // ---------- search index ----------
 // Same rules as the website uses to show "@name" on a link button.
 const LINK_SKIP = new Set(["add", "u", "user", "users", "in", "id", "c", "channel", "profile", "profiles", "artist", "invite"]);
@@ -388,6 +409,21 @@ async function route(req, env, url) {
     return { count };
   }
 
+  // Visitor log: one row per page load (the admin sees these in the Visitors tab).
+  if (p === "/public/visit" && m === "POST") {
+    const ip = req.headers.get("CF-Connecting-IP") || "";
+    if (env.RL) { const { success } = await env.RL.limit({ key: "visit:" + ip }); if (!success) return { ok: true }; }
+    const who = await whoIs(req).catch(() => null);
+    const cf = req.cf || {}, ua = String(req.headers.get("User-Agent") || "").slice(0, 400), dv = deviceOf(ua);
+    const clip = (v, n) => String(v || "").slice(0, n);
+    await insert(env, "Visits", {
+      visitor: clip(body.visitor, 64), member: who ? who.id : "", path: clip(body.path, 200), ref: clip(body.ref, 200),
+      ip, country: cf.country || "", region: cf.region || "", city: cf.city || "", isp: clip(cf.asOrganization, 80),
+      ua, device: dv.device, browser: dv.browser, lang: clip(body.lang, 20), tz: clip(body.tz, 60), screen: clip(body.screen, 20)
+    });
+    return { ok: true };
+  }
+
   // Username search: SpazConnections @names and display names, plus the usernames people put in
   // their links. Pages can opt out (or opt out of link-username search) in Settings.
   if (p === "/public/search" && m === "GET") {
@@ -524,6 +560,29 @@ async function route(req, env, url) {
       ]);
       const vmap = await vendorMap(env, products);
       return { profiles, mod: modShape(mod), reports, checkouts, help, products: await Promise.all(products.map((x) => adminProduct(env, base, x, vmap))), apps: apps.map((a) => Object.assign({}, a, { _owner: a.applicant || a._owner })) };
+    }
+    // Visitors: recent visits, plus full account details for anyone who was (or has been) logged in.
+    if (p === "/admin/visits" && m === "GET") {
+      const pages = Math.max(1, Math.min(20, +url.searchParams.get("pages") || 5));
+      const rows = await query(env, "Visits", {}, { sort: [{ fieldName: "_createdDate", order: "DESC" }], pages });
+      const linked = {};
+      for (const r of rows) if (r.member && r.visitor && !linked[r.visitor]) linked[r.visitor] = r.member;
+      const ids = [...new Set(rows.map((r) => r.member || linked[r.visitor]).filter(Boolean))].slice(0, 200);
+      const members = {}, profiles = {};
+      await Promise.all(ids.map(async (id) => {
+        try { members[id] = memberInfo((await wix(env, "GET", "/members/v1/members/" + encodeURIComponent(id) + "?fieldsets=FULL")).member); }
+        catch { members[id] = { id, missing: true }; }
+      }));
+      if (ids.length) for (const pr of await query(env, "Profiles", { _owner: { $in: ids } }, { pages: 3 }).catch(() => []))
+        profiles[pr._owner] = { username: pr.username || "", displayName: pr.displayName || "", avatar: /^https:\/\//i.test(String(pr.avatar || "")) ? pr.avatar : "", created: pr._createdDate || "" };
+      const visits = rows.map((r) => ({ _id: r._id, at: r._createdDate, visitor: r.visitor || "", member: r.member || "", path: r.path || "", ref: r.ref || "", ip: r.ip || "",
+        country: r.country || "", region: r.region || "", city: r.city || "", isp: r.isp || "", device: r.device || "", browser: r.browser || "", ua: r.ua || "", lang: r.lang || "", tz: r.tz || "", screen: r.screen || "" }));
+      return { visits, linked, members, profiles, more: rows.length >= pages * 100 };
+    }
+    if (p === "/admin/visits/clear" && m === "POST") {
+      const rows = await query(env, "Visits", {}, { pages: 50 });
+      for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map((r) => remove(env, "Visits", r._id).catch(() => {})));
+      return { removed: rows.length };
     }
     if (p === "/admin/products" && m === "GET") {
       const products = await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "ASC" }] });

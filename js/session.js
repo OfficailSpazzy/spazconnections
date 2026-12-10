@@ -1,3 +1,4 @@
+import "/js/visit.js?v=1";
 // Header login/logout control and scroll border.
 import { subscribeMember, getMemberState, logout } from "/js/wix/member-store.js";
 import { esc } from "/js/lh.js?v=41";
