@@ -4,7 +4,7 @@ import {
   esc, safeUrl, renderPage, wireScrollFade, layoutOf, applyLayout, GRID_COLS, GRID_ROW, pageUrl, youtubeId, profileByOwner, usernameFree, saveProfile, toast,
   PLATFORMS, PRESETS, FONTS, SHAPES, FONT_LINK, DEFAULT_THEME, USERNAME_RE, RESERVED, FX, FX_GROUPS, FRAMES, FRAME_GROUPS, RINGS, RING_GROUPS, BTNFX, STATIC_FRAMES, STATIC_RINGS, PRESET_RESET
 } from "/js/lh.js?v=38";
-import { mountSession } from "/js/session.js?v=6";
+import { mountSession } from "/js/session.js?v=7";
 import { loggedInHint } from "/js/wix/auth.js";
 import { uploadImage, uploadSound, uploadVideoOrGif } from "/js/upload.js?v=13";
 import { api } from "/js/server.js?v=2";
@@ -184,7 +184,9 @@ function renderPanel() {
   else if (tab === "links") panel.innerHTML = linksHtml();
   else if (tab === "fx") { panel.innerHTML = effectsHtml(); cursorDemo($("curDemo"), draft.theme); }
   else if (tab === "cfg") panel.innerHTML = cfgHtml();
+  else if (tab === "colors") panel.innerHTML = colorsBlock(themeColors());
   else panel.innerHTML = lookHtml();
+  addSectionColors(panel);
   if (tab === "look" || tab === "fx") makeSections(panel);
 }
 
@@ -314,7 +316,7 @@ function lookHtml() {
     + (bgImg ? '<label class="toggle" style="margin-top:12px">Darken so text stays readable<input type="checkbox" id="bgDim"' + (t.bgDim === false ? "" : " checked") + "></label>" : "")
     + "</div>";
   return layoutBlock() + bgBlock + '<div class="block"><p class="sec">Theme</p><div class="presets">' + presets + "</div></div>"
-    + colorsBlock(c)
+    + '<div class="block"><p class="sec">Colors</p><p class="hint" style="margin:0">Every color is in the 🎨 Colors tab, and each section here has its own color too.</p><button type="button" class="btn sm" style="margin-top:10px" data-tabgo="colors">Open Colors</button></div>'
     + '<div class="block"><p class="sec">Buttons</p><label class="toggle">Logo only (round app icons, no text)<input type="checkbox" id="iconsOnly"' + (t.iconsOnly ? " checked" : "") + '></label><label class="toggle" style="margin-top:8px">Show my username instead of the app name<input type="checkbox" id="showHandle"' + (t.showHandle ? " checked" : "") + "></label></div>"
     + '<div class="block"><p class="sec">Font</p><div class="opts">' + fonts + "</div></div>"
     + '<div class="block"><p class="sec">Button shape</p><div class="opts">' + shapes + "</div></div>"
@@ -326,20 +328,45 @@ function lookHtml() {
 const LOCK_SWATCHES = ["#ffffff", "#000000", "#ff3d77", "#ff7a00", "#ffd60a", "#39ff14", "#22d3ee", "#3b82f6", "#7c5cff", "#ff71ce", "#c1121f", "#a3a3a3"];
 function colorsState() { const cs = draft.theme.colors || {}; return { lock: tHex(cs.lock, ""), last: tHex(cs.last, ""), skip: Array.isArray(cs.skip) ? cs.skip : LOCK_SKIP_DEFAULT.slice(), c: Object.assign({}, cs.c || {}) }; }
 function setColors(cs) { draft.theme = Object.assign({}, draft.theme, { colors: cs }); }
-function colorsBlock(c) {
-  const cs = colorsState(), locked = !!cs.lock, skip = new Set(cs.skip);
+const themeColors = () => Object.assign({}, PRESETS[draft.theme.preset] || PRESETS.midnight, draft.theme.custom || {});
+const COLOR_LABEL = Object.fromEntries(COLOR_ITEMS.flatMap(([, l]) => l.map((x) => [x[0], x[1]])));
+function ccRow(k, label, c, cs) {
+  c = c || themeColors(); cs = cs || colorsState();
+  const locked = !!cs.lock, skip = new Set(cs.skip);
   const fallback = { bg: "#0f0f17", text: "#ffffff", btn: "#1e1e2e", btnText: "#ffffff" };
-  const ownVal = (k) => COLOR_BASE[k] ? tHex(c[k], fallback[k]) : tHex(cs.c[k], "");
-  const groups = COLOR_ITEMS.map(([g, list]) => '<p class="sub-sec">' + esc(g) + "</p>" + list.map(([k, label]) => {
-    const inLock = locked && !skip.has(k), v = ownVal(k), isSet = !!v;
-    const pickBox = '<input type="color" data-ccown="' + k + '" value="' + (v || tHex(c.text, "#ffffff")) + '" aria-label="' + esc(label) + ' color">';
-    const right = inLock ? '<span class="cc-lockdot" style="background:' + cs.lock + '" title="Uses the lock color"></span>'
-      : (isSet || COLOR_BASE[k] ? pickBox + (COLOR_BASE[k] ? "" : '<button type="button" class="cc-reset" data-ccreset="' + k + '" aria-label="Back to theme color">↺</button>')
-        : '<span class="cc-theme">Theme</span>' + pickBox);
-    return '<div class="cc-row' + (inLock ? " in" : "") + '">'
-      + (locked ? '<label class="cc-chk"><input type="checkbox" data-ccin="' + k + '"' + (inLock ? " checked" : "") + '><span>' + esc(label) + "</span></label>" : '<span class="cc-name">' + esc(label) + "</span>")
-      + '<span class="cc-r">' + right + "</span></div>";
-  }).join("")).join("");
+  const v = COLOR_BASE[k] ? tHex(c[k], fallback[k]) : tHex(cs.c[k], "");
+  const inLock = locked && !skip.has(k), isSet = !!v;
+  const guess = { btnBorder: c.btnText, icons: c.btnText, card: c.bg, bg2: c.bg, music: "#0f0f14", search: "#14141c", verified: "#3b82f6" }[k] || c.text;
+  const pickBox = '<input type="color" data-ccown="' + k + '" value="' + (v || tHex(guess, "#ffffff")) + '"' + (v ? "" : ' class="unset"') + ' aria-label="' + esc(label) + ' color">';
+  const right = inLock ? '<span class="cc-lockdot" style="background:' + cs.lock + '" title="Uses the lock color"></span>'
+    : (isSet || COLOR_BASE[k] ? pickBox + (COLOR_BASE[k] ? "" : '<button type="button" class="cc-reset" data-ccreset="' + k + '" aria-label="Back to theme color">↺</button>')
+      : '<span class="cc-theme">Theme</span>' + pickBox);
+  return '<div class="cc-row' + (inLock ? " in" : "") + '">'
+    + (locked ? '<label class="cc-chk"><input type="checkbox" data-ccin="' + k + '"' + (inLock ? " checked" : "") + '><span>' + esc(label) + (inLock ? ' <small>🔒 lock color</small>' : "") + "</span></label>" : '<span class="cc-name">' + esc(label) + "</span>")
+    + '<span class="cc-r">' + right + "</span></div>";
+}
+// The color rows for one section (Name style gets Name, Button style gets the button colors, and so on).
+const SECTION_COLORS = {
+  "look:Name style": ["name"], "look:Name font": ["name"], "look:Bio style": ["bio"], "look:Profile picture": ["avatar"], "look:Card": ["card"],
+  "look:Button style": ["btn", "btnText", "btnBorder", "icons"], "look:Buttons": ["btn", "btnText", "icons"], "look:Gradient background": ["bg", "bg2"],
+  "look:Theme": ["bg", "text"], "look:Font": ["text"],
+  "fx:Frame around your page": ["fx", "glow"], "fx:Profile picture decoration": ["emoji", "glow"], "fx:Button animation": ["glow"], "fx:Falling effects": ["fx", "emoji"],
+  "fx:Background pattern": ["fx"], "fx:Cursor": ["cursor", "trail"], "fx:Enter screen": ["enter"],
+  "settings:Profile details": ["details", "badges", "verified"], "sound:Background music": ["music"]
+};
+function addSectionColors(panel) {
+  const c = themeColors(), cs = colorsState();
+  for (const b of panel.querySelectorAll(".block")) {
+    const h = b.querySelector(":scope > .sec");
+    if (!h) continue;
+    const keys = SECTION_COLORS[tab + ":" + h.childNodes[0].textContent.trim()];
+    if (!keys) continue;
+    b.insertAdjacentHTML("beforeend", '<div class="cc-inline"><p class="sub-sec">Colors' + (cs.lock ? " · 🔒 locked" : "") + "</p>" + keys.map((k) => ccRow(k, COLOR_LABEL[k], c, cs)).join("") + '<button type="button" class="linkbtn cc-more" data-tabgo="colors">All colors →</button></div>');
+  }
+}
+function colorsBlock(c) {
+  const cs = colorsState(), locked = !!cs.lock;
+  const groups = COLOR_ITEMS.map(([g, list]) => '<p class="sub-sec">' + esc(g) + "</p>" + list.map(([k, label]) => ccRow(k, label, c, cs)).join("")).join("");
   return '<div class="block cc-block"><p class="sec">Colors</p>'
     + '<div class="opts"><button type="button" class="opt" data-ccmode="each" aria-pressed="' + !locked + '">Pick each</button><button type="button" class="opt" data-ccmode="lock" aria-pressed="' + locked + '">🔒 Lock to one color</button></div>'
     + (locked
@@ -1130,6 +1157,7 @@ panel.addEventListener("input", (e) => {
       draft.theme.custom = Object.assign({}, PRESETS[draft.theme.preset] || PRESETS.midnight, draft.theme.custom || {}, { [k]: el.value });
       document.querySelectorAll("[data-preset]").forEach((b) => b.setAttribute("aria-pressed", "false"));
     } else { const cs = colorsState(); cs.c[k] = el.value; setColors(cs); }
+    el.classList.remove("unset");
     const row = el.closest(".cc-row"), th = row && row.querySelector(".cc-theme");
     if (th) th.replaceWith(Object.assign(document.createElement("button"), { type: "button", className: "cc-reset", textContent: "↺", ariaLabel: "Back to theme color" }));
     const rb = row && row.querySelector(".cc-reset"); if (rb) rb.dataset.ccreset = k;
@@ -1164,4 +1192,10 @@ panel.addEventListener("change", (e) => {
   if (!el.checked) cs.skip.push(k);
   keepScroll(() => setColors(cs));
 });
-
+// "All colors" / "Open Colors" buttons jump to the Colors tab.
+panel.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tabgo]");
+  if (!b) return;
+  const t = document.querySelector('.tabbar [data-tab="' + b.dataset.tabgo + '"]');
+  if (t) { t.click(); scrollTo(0, 0); }
+});

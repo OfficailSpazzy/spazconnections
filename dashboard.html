@@ -19,7 +19,7 @@
 .urlbar a{flex:1;min-width:0;font-weight:600;text-decoration:none;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .tabbar{display:flex;align-items:center;gap:10px;margin-bottom:24px}
 .tabbar .seg{flex:1;max-width:420px;margin:0}
-@media (max-width:440px){.tabbar{gap:6px}.tabbar .cog{width:38px;height:38px;border-radius:10px}.tabbar .cog svg.i{width:18px;height:18px}.tabbar .seg button{font-size:13px;padding:0 2px}}
+@media (max-width:440px){.tabbar{gap:6px}.tabbar .cog{width:38px;height:38px;border-radius:10px}.tabbar .cog svg.i{width:18px;height:18px}.tabbar .seg button{font-size:12px;padding:0 1px;letter-spacing:-.01em}}
 .cog{flex:none;width:44px;height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink2);display:grid;place-items:center;cursor:pointer;transition:background .15s,color .15s}
 .cog svg.i{width:20px;height:20px}
 .cog[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
@@ -140,6 +140,10 @@
   body.pv-lock{overflow:hidden}
 }
 .cc-list{margin-top:6px}
+.cc-inline{margin-top:14px;padding-top:4px;border-top:1px dashed var(--line)}
+.cc-inline .sub-sec{margin-top:8px}
+.cc-more{display:block;margin:8px 0 0 auto;background:none;border:0;font:600 13px Inter,system-ui,sans-serif;color:var(--hi);cursor:pointer}
+.cc-chk small{font-size:11px;color:var(--mute);font-weight:500}
 .cc-row{display:flex;align-items:center;gap:10px;min-height:46px;padding:4px 0;border-bottom:1px solid var(--line2,#f0f0f0)}
 .cc-row:last-child{border-bottom:0}
 .cc-name,.cc-chk{flex:1;min-width:0;font-size:14px;font-weight:500}
@@ -150,6 +154,8 @@
 .cc-r input[type=color]::-webkit-color-swatch-wrapper{padding:0}
 .cc-r input[type=color]::-webkit-color-swatch{border:1px solid rgba(0,0,0,.12);border-radius:8px}
 .cc-theme{font-size:12px;color:var(--mute)}
+.cc-r input.unset{opacity:.45}
+@media (max-width:920px){#panel{padding-bottom:120px}}
 .cc-reset{width:28px;height:28px;border:0;border-radius:8px;background:var(--line2,#f2f2f2);color:var(--mute);cursor:pointer;font-size:14px}
 .cc-lockdot{width:22px;height:22px;border-radius:50%;box-shadow:inset 0 0 0 1px rgba(0,0,0,.15)}
 .cc-row:not(.in) .cc-chk span{color:var(--ink)}
@@ -179,6 +185,7 @@
       <div class="seg" role="tablist">
         <button type="button" role="tab" data-tab="links" aria-selected="true">Links</button>
         <button type="button" role="tab" data-tab="look" aria-selected="false">Style</button>
+        <button type="button" role="tab" data-tab="colors" aria-selected="false">Colors</button>
         <button type="button" role="tab" data-tab="fx" aria-selected="false">Effects</button>
         <button type="button" role="tab" data-tab="sound" aria-selected="false">Media</button>
         <button type="button" role="tab" data-tab="cfg" aria-selected="false">Cfg</button>

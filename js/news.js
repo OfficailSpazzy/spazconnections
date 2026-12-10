@@ -5,7 +5,7 @@ export const UPDATES = [
   {
     id: "2026-12-10-3", date: "December 10, 2026", title: "Color everything",
     items: [
-      ["🎨", "A color for every part", "Style › Colors now lists everything on your page: background, name, @username, bio, status, badges, verified check, picture ring, button fill, text, outline and icons, card, glow, animations, emoji decorations, cursor trail, mouse arrow, music button, search button and the enter screen. Give each its own color."],
+      ["🎨", "A color for every part", "The new 🎨 Colors tab lists everything on your page, and each section in Style and Effects has its own color too: background, name, @username, bio, status, badges, verified check, picture ring, button fill, text, outline and icons, card, glow, animations, emoji decorations, cursor trail, mouse arrow, music button, search button and the enter screen. Give each its own color."],
       ["🔒", "Lock to one color", "Or make everything one color with a single pick. Untick anything you want to keep its own color. Text on a same-colored background switches to black or white so it stays readable."]
     ]
   },
