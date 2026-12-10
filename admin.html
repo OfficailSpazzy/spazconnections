@@ -144,7 +144,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
 .vhist small{display:block;color:var(--mute);word-break:break-all}
 .linkbtn{background:none;border:0;padding:0;font:600 13px Inter,system-ui,sans-serif;color:var(--hi,#7c5cff);cursor:pointer}
 @media (max-width:640px){.vstats{grid-template-columns:repeat(2,minmax(0,1fr))}.vtools{grid-template-columns:1fr 1fr}.vtools #vq{grid-column:1/-1}.vkv{grid-template-columns:100px minmax(0,1fr)}.vhist div{grid-template-columns:84px minmax(0,1fr)}}
-.src-add{display:grid;grid-template-columns:minmax(0,1fr) 170px 210px auto;gap:8px;margin-bottom:6px}
+.src-add{display:grid;grid-template-columns:minmax(0,1fr) 160px 190px 180px auto;gap:8px;margin-bottom:6px}
 .src{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px 12px;align-items:center;padding:12px 14px;border:1px solid var(--line);border-radius:var(--r-sm);background:var(--surface);margin-top:8px}
 .src b{display:block;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .src small{display:block;font-size:13px;color:var(--mute)}
@@ -154,7 +154,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
 .src .src-set select{height:36px;font-size:13px;width:auto}
 .src.paused{opacity:.6}
 .ptag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--line2);color:var(--ink2);margin-left:6px;vertical-align:1px}
-@media (max-width:640px){.src-add{grid-template-columns:1fr 1fr}.src-add #srcUrl{grid-column:1/-1}.src-add #srcAdd{grid-column:1/-1}.src{grid-template-columns:1fr}.src .src-btns{justify-content:flex-start}}
+@media (max-width:640px){.src-add{grid-template-columns:1fr 1fr}.src-add #srcUrl,.src-add #srcSold{grid-column:1/-1}.src-add #srcAdd{grid-column:1/-1}.src{grid-template-columns:1fr}.src .src-btns{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -194,6 +194,7 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
       <div class="src-add">
         <input class="inp" id="srcUrl" placeholder="https://store.com" inputmode="url" autocapitalize="none" spellcheck="false">
         <select class="inp" id="srcVendor" aria-label="Vendor"><option value="">No vendor</option></select>
+        <select class="inp" id="srcSold" aria-label="When an item sells out"><option value="show">Sold out: show as sold out</option><option value="hide">Sold out: hide them</option><option value="delete">Sold out: delete them</option></select>
         <select class="inp" id="srcGone" aria-label="When an item is gone"><option value="hide">Hide gone items</option><option value="soldout">Gone items show sold out</option><option value="delete">Delete gone items</option></select>
         <button type="button" class="btn sm" id="srcAdd">Watch</button>
       </div>

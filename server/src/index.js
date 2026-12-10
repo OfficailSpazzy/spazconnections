@@ -475,25 +475,36 @@ async function syncSource(env, src) {
   let sort = top ? (+top.sort || 0) : 0;
   const saves = [], removes = [], st = { found: items.length, added: 0, updated: 0, soldOut: 0, gone: 0 };
   const plain = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) if (!k.startsWith("_")) o[k] = v; return o; };
+  // What to do when an item sells out on the store: keep it showing as sold out, hide it, or delete it.
+  const sold = ["hide", "delete"].includes(src.whenSold) ? src.whenSold : "show";
+  st.removed = 0;
   for (const it of items) {
     const row = byKey.get(it.key);
+    const out = !it.available;
+    if (out && sold === "delete") {
+      if (row) { removes.push(row._id); st.removed++; }
+      continue; // sold-out items aren't added; they come back if they're restocked
+    }
     const oldVs = row ? variantsOf(row) : [];
     const variants = cleanVariants(it.variants.map((v) => {
       const id = "s" + (keyOf(v.key) || keyOf(v.name));
       const prev = oldVs.find((o) => o.id === id);
       return { id, name: v.name, price: v.price, soldOut: v.soldOut, media: prev ? prev.media : null, buyUrl: v.buyUrl, shopifyVariantId: "" };
     }));
-    const live = { price: Math.round(it.price * 100) / 100, soldOut: !it.available, buyUrl: okHttps(it.url), sourceUrl: okHttps(it.url), vendor: src.vendor || "", variants: JSON.stringify(variants), gone: false };
+    const live = { price: Math.round(it.price * 100) / 100, soldOut: out, buyUrl: okHttps(it.url), sourceUrl: okHttps(it.url), vendor: src.vendor || "", variants: JSON.stringify(variants), gone: false };
+    const autoHide = out && sold === "hide";
     if (!row) {
       st.added++;
       saves.push({ data: Object.assign({ name: it.name, description: it.description, category: catsOf(it.category).join(", "), image: it.images.length > 1 ? JSON.stringify(it.images) : it.images[0] || "",
-        hidden: false, sort: ++sort, shopifyVariantId: "", source: src._id, sourceKey: it.key }, live) });
+        hidden: autoHide, autoHidden: autoHide, sort: ++sort, shopifyVariantId: "", source: src._id, sourceKey: it.key }, live) });
       continue;
     }
     const next = Object.assign(plain(row), live);
-    if (row.gone && src.whenGone !== "soldout") next.hidden = false; // it came back
+    // Hidden by the sync (sold out or gone)? Show it again once it's back. Items you hid yourself stay hidden.
+    if (autoHide) { next.hidden = true; next.autoHidden = true; }
+    else if (row.autoHidden || (row.gone && src.whenGone !== "soldout")) { next.hidden = false; next.autoHidden = false; }
     if (!row.image && it.images.length) next.image = it.images.length > 1 ? JSON.stringify(it.images) : it.images[0];
-    const changed = ["price", "soldOut", "buyUrl", "vendor", "variants", "gone", "hidden", "image"].some((k) => String(next[k] ?? "") !== String(row[k] ?? ""));
+    const changed = ["price", "soldOut", "buyUrl", "vendor", "variants", "gone", "hidden", "autoHidden", "image"].some((k) => String(next[k] ?? "") !== String(row[k] ?? ""));
     if (changed) { st.updated++; if (next.soldOut && !row.soldOut) st.soldOut++; saves.push({ id: row._id, data: next }); }
   }
   const keys = new Set(items.map((i) => i.key));
@@ -501,11 +512,11 @@ async function syncSource(env, src) {
     if (keys.has(row.sourceKey) || row.gone) continue;
     st.gone++;
     if (src.whenGone === "delete") removes.push(row._id);
-    else saves.push({ id: row._id, data: Object.assign(plain(row), { gone: true }, src.whenGone === "soldout" ? { soldOut: true } : { hidden: true }) });
+    else saves.push({ id: row._id, data: Object.assign(plain(row), { gone: true }, src.whenGone === "soldout" ? { soldOut: true } : { hidden: true, autoHidden: true }) });
   }
   for (let i = 0; i < saves.length; i += 50) await wix(env, "POST", "/wix-data/v2/bulk/items/save", { dataCollectionId: "Products", dataItems: saves.slice(i, i + 50) });
   for (let i = 0; i < removes.length; i += 20) await Promise.all(removes.slice(i, i + 20).map((id) => remove(env, "Products", id).catch(() => {})));
-  const status = st.found + " found · " + st.added + " added · " + st.updated + " updated" + (st.soldOut ? " · " + st.soldOut + " sold out" : "") + (st.gone ? " · " + st.gone + " gone" : "");
+  const status = st.found + " found · " + st.added + " added · " + st.updated + " updated" + (st.soldOut ? " · " + st.soldOut + " sold out" : "") + (st.removed ? " · " + st.removed + " sold-out deleted" : "") + (st.gone ? " · " + st.gone + " gone" : "");
   await patch(env, "Sources", src._id, { kind, lastRun: new Date().toISOString(), lastStatus: status });
   return Object.assign(st, { kind, status });
 }
@@ -796,7 +807,8 @@ async function route(req, env, url) {
       if (existing.length >= 20) throw new HttpError(400, "You can watch up to 20 stores.");
       const vendor = /^[\w-]{3,64}$/.test(String(body.vendorId || "")) ? String(body.vendorId) : "";
       const whenGone = ["hide", "soldout", "delete"].includes(body.whenGone) ? body.whenGone : "hide";
-      const src = await insert(env, "Sources", { url: u.href, name: String(body.name || u.hostname.replace(/^www\./, "")).slice(0, 60), vendor, whenGone, paused: false, kind: "", lastRun: "", lastStatus: "Checking…" });
+      const whenSold = ["show", "hide", "delete"].includes(body.whenSold) ? body.whenSold : "show";
+      const src = await insert(env, "Sources", { url: u.href, name: String(body.name || u.hostname.replace(/^www\./, "")).slice(0, 60), vendor, whenGone, whenSold, paused: false, kind: "", lastRun: "", lastStatus: "Checking…" });
       const result = await syncSafe(env, src);
       if (result.error) { await remove(env, "Sources", src._id).catch(() => {}); throw new HttpError(400, result.error.replace(/^Error: /, "")); }
       return { source: src, result };
@@ -810,6 +822,7 @@ async function route(req, env, url) {
         const f = {};
         if (body.vendorId !== undefined) f.vendor = /^[\w-]{3,64}$/.test(String(body.vendorId)) ? String(body.vendorId) : "";
         if (body.whenGone !== undefined) f.whenGone = ["hide", "soldout", "delete"].includes(body.whenGone) ? body.whenGone : "hide";
+        if (body.whenSold !== undefined) f.whenSold = ["show", "hide", "delete"].includes(body.whenSold) ? body.whenSold : "show";
         if (body.paused !== undefined) f.paused = !!body.paused;
         if (body.name !== undefined) f.name = String(body.name).slice(0, 60);
         const saved = await patch(env, "Sources", src._id, f);
@@ -818,6 +831,8 @@ async function route(req, env, url) {
           const rows = await query(env, "Products", { source: src._id });
           for (let i = 0; i < rows.length; i += 20) await Promise.all(rows.slice(i, i + 20).map((r) => patch(env, "Products", r._id, { vendor: f.vendor })));
         }
+        // A new sold-out setting is applied to the items right away.
+        if (f.whenSold !== undefined && f.whenSold !== (src.whenSold || "show")) return { source: saved, result: await syncSafe(env, saved) };
         return { source: saved };
       }
       if (m === "DELETE") {

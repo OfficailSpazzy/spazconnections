@@ -612,6 +612,7 @@ $("vClear").addEventListener("click", async () => {
 // ---- Watched stores: paste a store link; its products sync into the shop and go to the picked vendor.
 let sources = [], vendorOpts = null;
 const vendorOptions = (cur) => '<option value="">No vendor</option>' + (vendorOpts || []).map((v) => '<option value="' + esc(v.id) + '"' + (v.id === cur ? " selected" : "") + ">" + esc(v.name) + (v.name.toLowerCase() !== v.username.toLowerCase() ? " (@" + esc(v.username) + ")" : "") + "</option>").join("");
+const SOLD = { show: "Sold out: show as sold out", hide: "Sold out: hide them", delete: "Sold out: delete them" };
 const GONE = { hide: "Hide gone items", soldout: "Gone items show sold out", delete: "Delete gone items" };
 async function loadSources() {
   try {
@@ -631,7 +632,9 @@ function renderSources() {
       + "<small>" + (s.vendor && s.vendor.username ? "Vendor: @" + esc(s.vendor.username) : "No vendor") + " · " + s.counts.live + " in the shop" + (s.counts.items > s.counts.live ? " (" + (s.counts.items - s.counts.live) + " hidden)" : "") + (s.kind ? " · " + ({ shopify: "Shopify", woo: "WooCommerce", page: "Product page" }[s.kind] || s.kind) : "") + "</small>"
       + '<small class="' + (err ? "err" : "") + '">' + (s.lastRun ? "Checked " + esc(ago(s.lastRun)) + ": " : "") + esc(s.lastStatus || "Not checked yet") + "</small></div>"
       + '<div class="src-btns"><button type="button" class="btn sm ghost" data-s="sync">Check now</button><button type="button" class="btn sm ghost" data-s="pause">' + (s.paused ? "Resume" : "Pause") + '</button><button type="button" class="btn sm warn" data-s="remove">Remove</button></div>'
-      + '<div class="src-set"><select class="inp" data-s="vendor" aria-label="Vendor for this store">' + vendorOptions(s.vendorId) + '</select><select class="inp" data-s="gone" aria-label="When an item is gone">'
+      + '<div class="src-set"><select class="inp" data-s="vendor" aria-label="Vendor for this store">' + vendorOptions(s.vendorId) + '</select><select class="inp" data-s="sold" aria-label="When an item sells out">'
+      + Object.entries(SOLD).map(([k, l]) => '<option value="' + k + '"' + ((s.whenSold || "show") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select>"
+      + '<select class="inp" data-s="gone" aria-label="When an item is gone">'
       + Object.entries(GONE).map(([k, l]) => '<option value="' + k + '"' + ((s.whenGone || "hide") === k ? " selected" : "") + ">" + l + "</option>").join("") + "</select></div></div>";
   }).join("") || '<p class="hint">No stores yet.</p>';
 }
@@ -643,7 +646,7 @@ $("srcAdd").addEventListener("click", async () => {
   if (!/^https?:\/\//i.test(url)) { $("srcMsg").textContent = "Paste the full link, starting with https://"; return; }
   b.disabled = true; $("srcMsg").textContent = "Reading the store… this can take a few seconds.";
   try {
-    const r = await api("/admin/sources", { method: "POST", auth: true, body: { url, vendorId: $("srcVendor").value, whenGone: $("srcGone").value } });
+    const r = await api("/admin/sources", { method: "POST", auth: true, body: { url, vendorId: $("srcVendor").value, whenSold: $("srcSold").value, whenGone: $("srcGone").value } });
     $("srcMsg").textContent = "Watching it now. " + (r.result && r.result.status ? r.result.status + "." : "");
     $("srcUrl").value = "";
     await Promise.all([loadSources(), refreshProducts()]);
@@ -672,10 +675,13 @@ $("sources").addEventListener("change", async (e) => {
   const sel = e.target.closest("select[data-s]");
   if (!sel) return;
   const id = sel.closest("[data-src]").dataset.src;
+  const kind = sel.dataset.s;
+  if (kind === "sold" && sel.value === "delete" && !confirm("Delete every item from this store that's sold out right now? Sold-out items will keep being deleted on each check. If an item comes back in stock, it's added again.")) { await loadSources(); return; }
+  sel.disabled = true;
   try {
-    await api("/admin/sources/" + id, { method: "POST", auth: true, body: sel.dataset.s === "vendor" ? { vendorId: sel.value } : { whenGone: sel.value } });
-    toast(sel.dataset.s === "vendor" ? "Vendor changed for everything from this store." : "Saved.");
-    if (sel.dataset.s === "vendor") await refreshProducts();
+    const r = await api("/admin/sources/" + id, { method: "POST", auth: true, body: kind === "vendor" ? { vendorId: sel.value } : kind === "sold" ? { whenSold: sel.value } : { whenGone: sel.value } });
+    toast(kind === "vendor" ? "Vendor changed for everything from this store." : kind === "sold" ? (r.result && r.result.error ? r.result.error : "Applied: " + (r.result ? r.result.status : "saved")) : "Saved.");
+    if (kind === "vendor" || kind === "sold") await refreshProducts();
   } catch (err) { toast("Couldn't save: " + (err.message || "error")); }
   await loadSources();
 });
