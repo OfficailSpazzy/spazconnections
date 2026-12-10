@@ -476,7 +476,7 @@ function getScreenTrail() {
 // Custom cursor + trail. On phones the trail follows your finger.
 function wireCursor(el, t, preview) {
   const cur = cursorChar(t);
-  el.style.cursor = cur ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><text x="2" y="24" font-size="24">' + cur + "</text></svg>") + '") 4 4, auto' : "";
+  el.style.cursor = cur ? 'url("data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32"><text x="16" y="17" font-size="24" text-anchor="middle" dominant-baseline="middle">' + cur + "</text></svg>") + '") 16 16, auto' : "";
   if (el._trailOff) { el._trailOff(); el._trailOff = null; }
   const tr = pick(TRAILS, t.trail, "none");
   if (tr === "none" || noMotion()) return;
@@ -503,7 +503,8 @@ export function cursorDemo(box, t) {
   const eng = makeTrail(box.querySelector("canvas"));
   eng.set(trailOpts(t));
   let manual = -1e9, raf = 0, a = 0;
-  const place = (x, y, tap) => { ce.style.transform = "translate(" + (x - 4) + "px," + (y - 4) + "px)"; tap ? eng.tap(x, y) : eng.add(x, y); };
+  // Emoji cursors sit centered on the point (same as on the real page); the arrow's tip is the point.
+  const place = (x, y, tap) => { ce.style.transform = cur ? "translate(" + x + "px," + y + "px) translate(-50%,-50%)" : "translate(" + (x - 4) + "px," + (y - 2) + "px)"; tap ? eng.tap(x, y) : eng.add(x, y); };
   const loop = () => {
     if (!box.isConnected) return;
     raf = requestAnimationFrame(loop);
