@@ -569,6 +569,68 @@ function showNotice(n) {
   }
 }
 
+// ---- Notification settings (email / text) for this member.
+let notif = null;
+function setupBell(d) {
+  notif = d;
+  const b = document.getElementById("bellBtn");
+  if (!d || !d.enabled) { b.hidden = true; return; }
+  b.hidden = false;
+  document.getElementById("bellDot").hidden = !d.on;
+  b.title = d.on ? "Notifications are on" : "Get notified";
+}
+function openNotify() {
+  const d = notif, av = d.available || {};
+  const m = document.createElement("div");
+  m.className = "modal nf";
+  const T = { new: "New items", restock: "Items back in stock", notice: "Shop notices" };
+  m.innerHTML = '<div class="sheet" role="dialog" aria-modal="true" aria-labelledby="nfT"><div class="nf-body">'
+    + '<h2 id="nfT">Shop notifications</h2><p class="hint" style="margin:-6px 0 0">Get a short message when something happens in the shop. You can turn it off any time.</p>'
+    + '<label class="nf-row">Get notifications<input type="checkbox" id="nfOn"' + (d.on ? " checked" : "") + "></label>"
+    + '<div id="nfOpts">'
+    + '<div class="nf-box"><label class="nf-row">Email<input type="checkbox" id="nfEmailOn"' + (d.emailOn ? " checked" : "") + '></label><input class="inp" id="nfEmail" type="email" inputmode="email" autocomplete="email" placeholder="you@email.com" value="' + esc(d.email) + '">' + (av.email ? "" : '<p class="hint" style="margin:0">Email notifications are coming soon. You can save your email now.</p>') + "</div>"
+    + '<div class="nf-box" style="margin-top:10px"><label class="nf-row">Text messages<input type="checkbox" id="nfSmsOn"' + (d.smsOn ? " checked" : "") + '></label><input class="inp" id="nfPhone" type="tel" inputmode="tel" autocomplete="tel" placeholder="(317) 555-0123" value="' + esc(d.phone) + '">'
+    + '<label class="nf-consent"><input type="checkbox" id="nfConsent"' + (d.smsOn ? " checked" : "") + '><span>I agree to get shop texts from SpazConnections at this number. Message and data rates may apply. Reply STOP to stop.</span></label>' + (av.sms ? "" : '<p class="hint" style="margin:0">Texts are coming soon. You can save your number now.</p>') + "</div>"
+    + '<p class="sec" style="margin:14px 0 6px">Tell me about</p><div class="nf-topics">'
+    + Object.entries(T).filter(([k]) => !av.topics || av.topics[k] !== false).map(([k, l]) => '<label><input type="checkbox" data-topic="' + k + '"' + (d.topics[k] !== false ? " checked" : "") + ">" + l + "</label>").join("") + "</div></div>"
+    + '<p class="nf-msg" id="nfMsg" aria-live="polite"></p>'
+    + '<div class="nf-actions"><button type="button" class="btn" id="nfSave">Save</button>' + (d.on && (av.email || av.sms) ? '<button type="button" class="btn ghost" id="nfTest">Send me a test</button>' : "") + '<button type="button" class="btn ghost" id="nfClose">Close</button></div>'
+    + "</div></div>";
+  document.body.appendChild(m);
+  const $m = (id) => m.querySelector("#" + id);
+  const sync = () => {
+    const on = $m("nfOn").checked;
+    $m("nfOpts").style.opacity = on ? "" : ".5";
+    $m("nfOpts").querySelectorAll("input").forEach((i) => (i.disabled = !on));
+    m.querySelectorAll(".nf-box")[0].classList.toggle("off", !$m("nfEmailOn").checked);
+    m.querySelectorAll(".nf-box")[1].classList.toggle("off", !$m("nfSmsOn").checked);
+  };
+  sync();
+  m.addEventListener("input", sync);
+  const close = () => m.remove();
+  m.addEventListener("click", (e) => { if (e.target === m) close(); });
+  $m("nfClose").addEventListener("click", close);
+  const msg = (t, err) => { $m("nfMsg").textContent = t; $m("nfMsg").classList.toggle("err", !!err); };
+  $m("nfSave").addEventListener("click", async () => {
+    const topics = {};
+    m.querySelectorAll("[data-topic]").forEach((i) => (topics[i.dataset.topic] = i.checked));
+    const body = { on: $m("nfOn").checked, email: $m("nfEmail").value.trim(), emailOn: $m("nfEmailOn").checked, phone: $m("nfPhone").value.trim(), smsOn: $m("nfSmsOn").checked, smsConsent: $m("nfConsent").checked, topics };
+    if (body.on && body.smsOn && !body.smsConsent) { msg("Tick the box to agree to get texts.", true); return; }
+    $m("nfSave").disabled = true;
+    try { const r = await api("/shop/notify", { method: "POST", auth: true, body }); setupBell(r); msg(r.on ? "Saved. You'll get notified." : "Saved. Notifications are off."); setTimeout(close, 900); }
+    catch (e) { msg(e.message || "Couldn't save.", true); }
+    $m("nfSave").disabled = false;
+  });
+  const t = $m("nfTest");
+  if (t) t.addEventListener("click", async () => {
+    t.disabled = true;
+    try { await api("/shop/notify/test", { method: "POST", auth: true, body: {} }); msg("Test sent. Check your email or phone."); }
+    catch (e) { msg(e.message || "Couldn't send a test.", true); }
+    t.disabled = false;
+  });
+}
+document.getElementById("bellBtn").addEventListener("click", () => { if (notif && notif.enabled) openNotify(); });
+
 let started = false;
 async function boot(s) {
   if (started || s.loading) return;
@@ -582,6 +644,7 @@ async function boot(s) {
     items = isAdmin ? (await api("/admin/products", { auth: true })).items : await loadProducts();
     render();
     api("/shop/notice", { auth: true }).then((d) => showNotice(d.notice)).catch(() => {});
+    api("/shop/notify", { auth: true }).then(setupBell).catch(() => {});
   } catch {
     grid.innerHTML = '<div class="empty"><h2>Couldn\'t load the shop</h2><p>Check your connection and refresh.</p></div>';
   }

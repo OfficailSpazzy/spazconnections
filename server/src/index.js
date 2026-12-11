@@ -474,7 +474,7 @@ async function syncSource(env, src) {
   const byKey = new Map(mine.map((r) => [r.sourceKey, r]));
   const top = (await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "DESC" }], one: true }))[0];
   let sort = top ? (+top.sort || 0) : 0;
-  const saves = [], removes = [], st = { found: items.length, added: 0, updated: 0, soldOut: 0, gone: 0 };
+  const saves = [], removes = [], events = [], st = { found: items.length, added: 0, updated: 0, soldOut: 0, gone: 0 };
   const plain = (r) => { const o = {}; for (const [k, v] of Object.entries(r)) if (!k.startsWith("_")) o[k] = v; return o; };
   // What to do when an item sells out on the store: keep it showing as sold out, hide it, or delete it.
   const sold = ["hide", "delete"].includes(src.whenSold) ? src.whenSold : "show";
@@ -498,6 +498,7 @@ async function syncSource(env, src) {
       st.added++;
       saves.push({ data: Object.assign({ name: it.name, description: it.description, category: catsOf(it.category).join(", "), image: it.images.length > 1 ? JSON.stringify(it.images) : it.images[0] || "",
         hidden: autoHide, autoHidden: autoHide, sort: ++sort, shopifyVariantId: "", source: src._id, sourceKey: it.key }, live) });
+      if (!autoHide && !out) events.push({ type: "new", name: it.name, price: live.price });
       continue;
     }
     const next = Object.assign(plain(row), live);
@@ -506,7 +507,7 @@ async function syncSource(env, src) {
     else if (row.autoHidden || (row.gone && src.whenGone !== "soldout")) { next.hidden = false; next.autoHidden = false; }
     if (!row.image && it.images.length) next.image = it.images.length > 1 ? JSON.stringify(it.images) : it.images[0];
     const changed = ["price", "soldOut", "buyUrl", "vendor", "variants", "gone", "hidden", "autoHidden", "image"].some((k) => String(next[k] ?? "") !== String(row[k] ?? ""));
-    if (changed) { st.updated++; if (next.soldOut && !row.soldOut) st.soldOut++; saves.push({ id: row._id, data: next }); }
+    if (changed) { st.updated++; if (next.soldOut && !row.soldOut) st.soldOut++; if (row.soldOut && !next.soldOut && !next.hidden) events.push({ type: "restock", name: next.name }); saves.push({ id: row._id, data: next }); }
   }
   const keys = new Set(items.map((i) => i.key));
   for (const row of mine) {
@@ -519,6 +520,8 @@ async function syncSource(env, src) {
   for (let i = 0; i < removes.length; i += 20) await Promise.all(removes.slice(i, i + 20).map((id) => remove(env, "Products", id).catch(() => {})));
   const status = st.found + " found · " + st.added + " added · " + st.updated + " updated" + (st.soldOut ? " · " + st.soldOut + " sold out" : "") + (st.removed ? " · " + st.removed + " sold-out deleted" : "") + (st.gone ? " · " + st.gone + " gone" : "");
   await patch(env, "Sources", src._id, { kind, lastRun: new Date().toISOString(), lastStatus: status });
+  // The first read of a new store doesn't announce its whole catalog as "new".
+  if (src.lastRun) for (const ev of events.slice(0, 20)) await queueEvent(env, ev);
   return Object.assign(st, { kind, status });
 }
 async function syncSafe(env, src) {
@@ -536,6 +539,111 @@ async function syncDue(env) {
   const due = srcs.filter((s) => !s.lastRun || Date.now() - Date.parse(s.lastRun) > 25 * 60000).slice(0, 2);
   for (const s of due) await syncSafe(env, s);
 }
+
+// ---------- shop notifications (email and text) ----------
+// Members pick email and/or phone and what they want to hear about. Events (new items, restocks,
+// shop notices) are queued and sent as one short digest per person on the next half-hour check.
+// Sending needs Cloudflare secrets: RESEND_API_KEY + RESEND_FROM for email, TWILIO_SID +
+// TWILIO_TOKEN + TWILIO_FROM for texts. Without them, sign-ups are kept but nothing is sent.
+const TOPICS = ["new", "restock", "notice"];
+const SHOP_URL = "https://spazconnections.com/shop/";
+const API_URL = "https://spazconnections-api.spazconnections.workers.dev";
+const canEmail = (env) => !!(env.RESEND_API_KEY && env.RESEND_FROM);
+const canSms = (env) => !!(env.TWILIO_SID && env.TWILIO_TOKEN && env.TWILIO_FROM);
+function phoneOf(v) {
+  const d = String(v || "").replace(/[^\d+]/g, "");
+  if (/^\+[1-9]\d{7,14}$/.test(d)) return d;
+  if (/^\d{10}$/.test(d)) return "+1" + d; // US number without the country code
+  if (/^1\d{10}$/.test(d)) return "+" + d;
+  return "";
+}
+const maskPhone = (p) => (p ? p.slice(0, -4).replace(/\d/g, "•") + p.slice(-4) : "");
+async function shopSettings(env) {
+  const row = (await query(env, "Moderation", { target: "shop" }, { one: true }))[0];
+  return row ? parse(row.data) : {};
+}
+function notifyCfg(shop) {
+  const n = shop.notify || {};
+  return { enabled: n.enabled !== false, topics: Object.fromEntries(TOPICS.map((t) => [t, !(n.topics && n.topics[t] === false)])) };
+}
+async function queueEvent(env, ev) {
+  if (!env.SHOP_IMAGES) return;
+  const q = (await env.SHOP_IMAGES.get("cd_nq", { type: "json" })) || [];
+  q.push(Object.assign({ at: new Date().toISOString() }, ev));
+  await env.SHOP_IMAGES.put("cd_nq", JSON.stringify(q.slice(-60))).catch(() => {});
+}
+async function sendEmail(env, to, subject, text, html, unsub) {
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: "Bearer " + env.RESEND_API_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: env.RESEND_FROM, to: [to], subject, text, html, headers: { "List-Unsubscribe": "<" + unsub + ">", "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" } })
+  });
+  if (!r.ok) throw new HttpError(502, "Email didn't send (" + r.status + ").");
+}
+async function sendSms(env, to, body) {
+  const form = new URLSearchParams({ To: to, From: env.TWILIO_FROM, Body: body });
+  const r = await fetch("https://api.twilio.com/2010-04-01/Accounts/" + encodeURIComponent(env.TWILIO_SID) + "/Messages.json", {
+    method: "POST", headers: { Authorization: "Basic " + btoa(env.TWILIO_SID + ":" + env.TWILIO_TOKEN), "Content-Type": "application/x-www-form-urlencoded" }, body: form
+  });
+  if (!r.ok) throw new HttpError(502, "Text didn't send (" + r.status + ").");
+}
+const LINE = { new: (e) => "New: " + e.name + (e.price ? " ($" + (+e.price).toFixed(2).replace(/\.00$/, "") + ")" : ""), restock: (e) => "Back in stock: " + e.name, notice: (e) => "Notice: " + e.title + (e.message ? " — " + e.message : "") };
+function digest(events, sub) {
+  const want = parse(sub.topics);
+  const lines = events.filter((e) => want[e.type] !== false && LINE[e.type]).map((e) => LINE[e.type](e).slice(0, 200));
+  return [...new Set(lines)].slice(0, 12);
+}
+async function deliver(env, sub, lines, subject) {
+  const unsub = API_URL + "/notify/off?t=" + encodeURIComponent(sub.token || "");
+  let sent = 0;
+  if (sub.emailOn && sub.email && canEmail(env)) {
+    const text = lines.join("\n") + "\n\nSee the shop: " + SHOP_URL + "\n\nTurn off these emails: " + unsub;
+    const esc2 = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+    const html = '<div style="font-family:system-ui,sans-serif;font-size:15px;line-height:1.5;color:#111"><p style="font-weight:700;font-size:17px">' + esc2(subject) + "</p><ul>" + lines.map((l) => "<li>" + esc2(l) + "</li>").join("")
+      + '</ul><p><a href="' + SHOP_URL + '" style="display:inline-block;background:#111;color:#fff;padding:10px 16px;border-radius:10px;text-decoration:none">Open the shop</a></p><p style="font-size:12px;color:#777">You get these because you turned on shop notifications on SpazConnections. <a href="' + esc2(unsub) + '">Turn them off</a>.</p></div>';
+    await sendEmail(env, sub.email, subject, text, html, unsub); sent++;
+  }
+  if (sub.smsOn && sub.phone && canSms(env)) {
+    await sendSms(env, sub.phone, ("SpazConnections shop: " + lines.join(" · ")).slice(0, 300) + " " + SHOP_URL + " Reply STOP to opt out."); sent++;
+  }
+  return sent;
+}
+// Sends the queued events: a few people per run so each run stays small; the rest go next time.
+async function sendQueued(env, max) {
+  if (!env.SHOP_IMAGES) return { sent: 0 };
+  let job = await env.SHOP_IMAGES.get("cd_nq_job", { type: "json" });
+  if (!job) {
+    const q = (await env.SHOP_IMAGES.get("cd_nq", { type: "json" })) || [];
+    if (!q.length) return { sent: 0, idle: true };
+    await env.SHOP_IMAGES.delete("cd_nq");
+    job = { events: q, done: [] };
+  }
+  const cfg = notifyCfg(await shopSettings(env));
+  const events = job.events.filter((e) => cfg.topics[e.type]);
+  if (!cfg.enabled || !events.length || !(canEmail(env) || canSms(env))) { await env.SHOP_IMAGES.delete("cd_nq_job"); return { sent: 0, dropped: job.events.length }; }
+  const subs = (await query(env, "Subscribers", { on: true })).filter((x) => !job.done.includes(x._id));
+  // Only people who can still see the shop get shop news: approved and not banned (two lookups for everyone).
+  const mod = modShape(await modRows(env));
+  const ok = new Set(Object.entries(mod.access).filter(([, v]) => v.status === "approved").map(([k]) => k).concat(env.ADMIN_ID));
+  const ids = subs.map((x) => x.member).filter(Boolean);
+  if (ids.length) for (const pr of await query(env, "Profiles", { _owner: { $hasSome: ids } })) if (mod.users[String(pr.username || "").toLowerCase()] && mod.users[String(pr.username || "").toLowerCase()].banned) ok.delete(pr._owner);
+  let sent = 0, people = 0;
+  for (const sub of subs) {
+    if (people >= max) break;
+    job.done.push(sub._id);
+    const lines = digest(events, sub);
+    if (!lines.length || !ok.has(sub.member)) continue;
+    people++;
+    try { sent += await deliver(env, sub, lines, lines.length === 1 ? lines[0] : lines.length + " shop updates"); await patch(env, "Subscribers", sub._id, { lastSent: new Date().toISOString() }); } catch {}
+  }
+  if (subs.every((x) => job.done.includes(x._id))) await env.SHOP_IMAGES.delete("cd_nq_job");
+  else await env.SHOP_IMAGES.put("cd_nq_job", JSON.stringify(job));
+  return { sent, people };
+}
+const subShape = (s, env, cfg) => ({
+  on: !!(s && s.on), email: (s && s.email) || "", emailOn: !!(s && s.emailOn), phone: (s && s.phone) || "", smsOn: !!(s && s.smsOn),
+  topics: Object.assign({ new: true, restock: true, notice: true }, s ? parse(s.topics) : {}),
+  available: { email: canEmail(env), sms: canSms(env), topics: cfg.topics }
+});
 
 // ---------- routes ----------
 async function route(req, env, url) {
@@ -578,6 +686,14 @@ async function route(req, env, url) {
   const body = m === "POST" ? await req.json().catch(() => ({})) : {};
 
   if (p === "/" || p === "/health") return { ok: true, service: "spazconnections-api" };
+
+  // One-tap "turn off" link from the bottom of notification emails.
+  if (p === "/notify/off" && (m === "GET" || m === "POST")) {
+    const t = String(url.searchParams.get("t") || "");
+    const row = /^[\w-]{20,64}$/.test(t) ? (await query(env, "Subscribers", { token: t }, { one: true }))[0] : null;
+    if (row) await patch(env, "Subscribers", row._id, { on: false });
+    return new Response('<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Notifications off</title><body style="font-family:system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;text-align:center;padding:20px"><div><h1 style="font-size:22px">' + (row ? "Shop notifications are off" : "That link didn't work") + '</h1><p style="color:#666">' + (row ? "You won't get any more shop emails or texts. You can turn them back on in the shop." : "It may be old. You can change notifications in the shop.") + '</p><p><a href="' + SHOP_URL + '">Go to the shop</a></p></div>', { headers: { "Content-Type": "text/html; charset=utf-8" } });
+  }
 
   // Public: moderation needed to show one page (bans, hidden parts, verified badge, announcement, blocked words).
   if (p === "/public/moderation" && m === "GET") {
@@ -713,6 +829,37 @@ async function route(req, env, url) {
 
   // Members: shop access and products.
   if (p === "/shop/status" && m === "GET") { const me = await needMember(req); return { status: await accessStatus(env, me.id) }; }
+  // Notification settings for the person who's logged in.
+  if (p === "/shop/notify" && (m === "GET" || m === "POST")) {
+    const me = await needMember(req);
+    if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
+    const cfg = notifyCfg(await shopSettings(env));
+    if (!cfg.enabled) return { enabled: false };
+    let row = (await query(env, "Subscribers", { member: me.id }, { one: true }))[0];
+    if (m === "GET") return Object.assign({ enabled: true }, subShape(row, env, cfg));
+    const email = String(body.email || "").trim().toLowerCase().slice(0, 120), phone = String(body.phone || "").trim() ? phoneOf(body.phone) : "";
+    if (email && !EMAIL.test(email)) throw new HttpError(400, "That email doesn't look right.");
+    if (String(body.phone || "").trim() && !phone) throw new HttpError(400, "That phone number doesn't look right. Use 10 digits, or + and your country code.");
+    const on = !!body.on, emailOn = !!body.emailOn && !!email, smsOn = !!body.smsOn && !!phone;
+    if (on && !emailOn && !smsOn) throw new HttpError(400, "Turn on email or texts (and fill it in), or turn notifications off.");
+    if (smsOn && !body.smsConsent && !(row && row.smsOn && row.phone === phone)) throw new HttpError(400, "Tick the box to agree to get texts.");
+    const topics = {};
+    for (const t of TOPICS) topics[t] = !(body.topics && body.topics[t] === false);
+    const data = { member: me.id, on, email, emailOn, phone, smsOn, topics: JSON.stringify(topics), token: (row && row.token) || crypto.randomUUID().replace(/-/g, ""), lastSent: (row && row.lastSent) || "" };
+    row = row ? await update(env, "Subscribers", row._id, data) : await insert(env, "Subscribers", data);
+    return Object.assign({ enabled: true }, subShape(row, env, cfg));
+  }
+  if (p === "/shop/notify/test" && m === "POST") {
+    const me = await needMember(req);
+    if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
+    if (!(await allow(env, "ntest_" + me.id, 3, 3600))) throw new HttpError(429, "You've sent a few tests already. Try again in an hour.");
+    const row = (await query(env, "Subscribers", { member: me.id }, { one: true }))[0];
+    if (!row || !row.on) throw new HttpError(400, "Save your settings with notifications on first.");
+    if (!canEmail(env) && !canSms(env)) throw new HttpError(503, "Notifications aren't set up to send yet.");
+    const sent = await deliver(env, row, ["This is a test. Shop notifications are working!"], "Test from the SpazConnections shop");
+    if (!sent) throw new HttpError(400, "Nothing to send to. Turn on email or texts.");
+    return { ok: true, sent };
+  }
   if (p === "/shop/apply" && m === "POST") {
     const me = await needMember(req);
     const st = await accessStatus(env, me.id);
@@ -871,6 +1018,16 @@ async function route(req, env, url) {
       items.sort((a, b) => a.name.localeCompare(b.name));
       return { items };
     }
+    // Notifications overview for the admin: who's signed up, whether sending is set up, what's waiting.
+    if (p === "/admin/notify" && m === "GET") {
+      const subs = await query(env, "Subscribers", {});
+      const vmap = await vendorMap(env, subs.map((x) => ({ vendor: x.member })));
+      const q = env.SHOP_IMAGES ? ((await env.SHOP_IMAGES.get("cd_nq", { type: "json" })) || []) : [];
+      const job = env.SHOP_IMAGES ? await env.SHOP_IMAGES.get("cd_nq_job", { type: "json" }) : null;
+      return { email: canEmail(env), sms: canSms(env), queued: q.length + (job ? job.events.length : 0),
+        subscribers: subs.map((x) => ({ _id: x._id, on: !!x.on, user: vmap[x.member] ? vmap[x.member].username : "", email: x.emailOn ? maskEmail(x.email) : "", phone: x.smsOn ? maskPhone(x.phone) : "", topics: parse(x.topics), lastSent: x.lastSent || "" })) };
+    }
+    if (p === "/admin/notify/send" && m === "POST") return await sendQueued(env, 20);
     // Purge: delete many products at once (all, only from watched stores, only sold out, or only hidden).
     if (p === "/admin/products/purge" && m === "POST") {
       if (body.confirm !== "PURGE") throw new HttpError(400, "Type PURGE to confirm.");
@@ -898,6 +1055,10 @@ async function route(req, env, url) {
     if (p === "/admin/moderation" && m === "POST") {
       const target = String(body.target || "");
       if (!/^(site|shop|u:[a-z0-9._-]{1,40}|a:[\w-]{8,64})$/.test(target)) throw new HttpError(400, "Bad target.");
+      if (target === "shop") {
+        const prev = (await shopSettings(env)).notice || {}, n = (body.data && body.data.notice) || {};
+        if (n.on && n.id && n.id !== prev.id && (n.title || n.message)) await queueEvent(env, { type: "notice", title: String(n.title || "").slice(0, 80), message: String(n.message || "").slice(0, 140) });
+      }
       return { row: await putMod(env, target, body.data || {}) };
     }
     if (p === "/admin/product" && m === "POST") {
@@ -914,13 +1075,17 @@ async function route(req, env, url) {
         .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);
       data.image = refs.length > 1 ? JSON.stringify(refs) : refs[0] || "";
       // Files dropped from the gallery are deleted from storage.
+      let wasSold = false;
       if (x._id) {
         const old = (await query(env, "Products", { _id: x._id }, { one: true }))[0];
+        wasSold = !!(old && old.soldOut);
         // Items from a watched store stay linked to it.
         if (old) for (const k of ["source", "sourceKey", "sourceUrl", "gone"]) if (old[k] !== undefined) data[k] = old[k];
         for (const r of refsOf(old && old.image)) if (r.startsWith("kv:") && !refs.includes(r)) await env.SHOP_IMAGES.delete(r.slice(3));
       }
       const saved = x._id ? await update(env, "Products", x._id, data) : await insert(env, "Products", data);
+      if (!data.hidden && !x._id) await queueEvent(env, { type: "new", name: data.name, price: data.price });
+      else if (!data.hidden && wasSold && !data.soldOut) await queueEvent(env, { type: "restock", name: data.name });
       return { product: await adminProduct(env, base, saved, await vendorMap(env, [saved])) };
     }
     // Help requests: reply / close, give a claimed username, or email a reset link.
@@ -989,7 +1154,7 @@ async function route(req, env, url) {
 
 export default {
   async scheduled(event, env, ctx) {
-    if (env.WIX_API_KEY) ctx.waitUntil(syncDue(env).catch(() => {}));
+    if (env.WIX_API_KEY) ctx.waitUntil(syncDue(env).catch(() => {}).then(() => sendQueued(env, 15)).catch(() => {}));
   },
   async fetch(req, env) {
     const h = cors(req, env);

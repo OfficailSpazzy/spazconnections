@@ -480,7 +480,7 @@ function switchTab(t) {
   for (const k of ["accounts", "reports", "shop", "help", "visitors", "site"]) $("tab-" + k).hidden = k !== t;
   if (t === "visitors" && !visitData) loadVisitors();
   if (t === "shop" && !vendorOpts) loadSources();
-  if (t === "shop") { renderNotice(); updatePurge(); }
+  if (t === "shop") { renderNotice(); updatePurge(); loadNotify(); }
 }
 document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
@@ -746,4 +746,42 @@ $("pgGo").addEventListener("click", async () => {
     if (r.stores) await loadSources();
   } catch (err) { toast("Couldn't purge: " + (err && err.message ? err.message : "error")); }
   updatePurge();
+});
+
+// ---- Notifications: on/off for the whole shop, which topics, sending status and who's signed up.
+let notifyInfo = null;
+function notifyCfgUI() {
+  const n = ((mod.shop || {}).notify) || {};
+  $("nfEnabled").checked = n.enabled !== false;
+  document.querySelectorAll("[data-nftopic]").forEach((i) => { i.checked = !(n.topics && n.topics[i.dataset.nftopic] === false); i.disabled = !$("nfEnabled").checked; });
+}
+$("nfEnabled").addEventListener("change", () => document.querySelectorAll("[data-nftopic]").forEach((i) => (i.disabled = !$("nfEnabled").checked)));
+async function loadNotify() {
+  notifyCfgUI();
+  try { notifyInfo = await api("/admin/notify", { auth: true }); }
+  catch (e) { $("nfStatus").innerHTML = '<p class="hint">Couldn\'t load: ' + esc(e.message || "error") + "</p>"; return; }
+  const d = notifyInfo, on = d.subscribers.filter((x) => x.on);
+  $("nfN").textContent = on.length ? "(" + on.length + " signed up)" : "";
+  $("nfStatus").innerHTML = '<div class="nf-st">'
+    + "<span>" + (d.email ? "✅ Email is ready to send." : "⏸️ Email isn't set up yet. Add the <b>RESEND_API_KEY</b> and <b>RESEND_FROM</b> secrets to the server in Cloudflare.") + "</span>"
+    + "<span>" + (d.sms ? "✅ Texts are ready to send." : "⏸️ Texts aren't set up yet. Add the <b>TWILIO_SID</b>, <b>TWILIO_TOKEN</b> and <b>TWILIO_FROM</b> secrets to the server in Cloudflare.") + "</span>"
+    + "<span>📬 " + d.queued + (d.queued === 1 ? " update waiting" : " updates waiting") + " to go out.</span></div>";
+  $("nfSubs").innerHTML = d.subscribers.length ? '<div class="group">' + d.subscribers.map((x) => '<div class="nf-sub"><b>' + (x.user ? "@" + esc(x.user) : "Member") + (x.on ? "" : ' <span class="ptag">Off</span>') + "</b><small>" + (x.lastSent ? "Last sent " + esc(ago(x.lastSent)) : "Nothing sent yet") + "</small>"
+    + "<small>" + esc([x.email && "✉️ " + x.email, x.phone && "📱 " + x.phone].filter(Boolean).join("  ") || "No email or phone on") + "</small><small>" + esc(["new", "restock", "notice"].filter((k) => x.topics[k] !== false).map((k) => ({ new: "new", restock: "restocks", notice: "notices" }[k])).join(", ")) + "</small></div>").join("") + "</div>" : '<p class="hint">Nobody has signed up yet.</p>';
+}
+$("nfSaveCfg").addEventListener("click", async () => {
+  const topics = {};
+  document.querySelectorAll("[data-nftopic]").forEach((i) => (topics[i.dataset.nftopic] = i.checked));
+  const cur = Object.assign({}, mod.shop || {}, { notify: { enabled: $("nfEnabled").checked, topics } });
+  $("nfSaveCfg").disabled = true;
+  try { mod.rows.shop = await saveModeration("shop", cur, mod.rows.shop); mod.shop = cur; toast(cur.notify.enabled ? "Saved. Members can turn on notifications." : "Saved. Notifications are off for everyone."); }
+  catch (e) { toast("Couldn't save: " + (e.message || "error")); }
+  $("nfSaveCfg").disabled = false;
+});
+$("nfSendNow").addEventListener("click", async () => {
+  $("nfSendNow").disabled = true;
+  try { const r = await api("/admin/notify/send", { method: "POST", auth: true, body: {} }); toast(r.idle ? "Nothing waiting to send." : r.dropped ? "Nothing sent (notifications are off or not set up)." : "Sent " + r.sent + (r.sent === 1 ? " message" : " messages") + "."); }
+  catch (e) { toast("Couldn't send: " + (e.message || "error")); }
+  $("nfSendNow").disabled = false;
+  loadNotify();
 });
