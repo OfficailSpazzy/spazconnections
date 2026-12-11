@@ -84,18 +84,19 @@ async function modRows(env, targets) {
   return query(env, "Moderation", filter);
 }
 function modShape(rows) {
-  const out = { site: {}, users: {}, access: {}, shop: {}, rows: {} };
+  const out = { site: {}, users: {}, access: {}, shop: {}, vendors: {}, rows: {} };
   for (const r of rows) {
     out.rows[r.target] = { _id: r._id };
     if (r.target === "site") out.site = parse(r.data);
     else if (String(r.target).startsWith("u:")) out.users[r.target.slice(2)] = parse(r.data);
     else if (String(r.target).startsWith("a:")) out.access[r.target.slice(2)] = parse(r.data);
     else if (r.target === "shop") out.shop = parse(r.data);
+    else if (String(r.target).startsWith("v:")) out.vendors[r.target.slice(2)] = parse(r.data);
   }
   return out;
 }
 async function putMod(env, target, data) {
-  const kind = target === "site" ? "site" : target === "shop" ? "shop" : target.startsWith("a:") ? "access" : "user";
+  const kind = target === "site" ? "site" : target === "shop" ? "shop" : target.startsWith("a:") ? "access" : target.startsWith("v:") ? "vendor" : "user";
   const existing = (await query(env, "Moderation", { target }, { one: true }))[0];
   const row = { kind, target, data: JSON.stringify(data) };
   return existing ? update(env, "Moderation", existing._id, row) : insert(env, "Moderation", row);
@@ -120,6 +121,8 @@ async function accessStatus(env, memberId) {
     const ban = (await query(env, "Moderation", { target: "u:" + uname }, { one: true }))[0];
     if (ban && parse(ban.data).banned) return "denied";
   }
+  // Verified vendors can always get into the shop.
+  if (await isVendor(env, memberId)) return "approved";
   const row = (await query(env, "Moderation", { target: "a:" + memberId }, { one: true }))[0];
   const st = row && parse(row.data).status;
   if (st === "approved" || st === "denied") return st;
@@ -127,6 +130,41 @@ async function accessStatus(env, memberId) {
   return mine.length ? "pending" : "none";
 }
 
+// ---------- verified vendors ----------
+// The admin turns vendor on per account (Moderation row "v:<memberId>"). Only verified vendors
+// show as sellers in the shop, show up in vendor pickers, and can add their own items.
+async function isVendor(env, memberId) {
+  if (!memberId) return false;
+  const r = (await query(env, "Moderation", { target: "v:" + memberId }, { one: true }))[0];
+  return !!(r && parse(r.data).on);
+}
+async function vendorIds(env) {
+  const rows = await query(env, "Moderation", { kind: "vendor" });
+  return new Set(rows.filter((r) => String(r.target).startsWith("v:") && parse(r.data).on).map((r) => r.target.slice(2)));
+}
+async function needVendor(req, env) {
+  const me = await needMember(req);
+  if ((await accessStatus(env, me.id)) !== "approved" || !(await isVendor(env, me.id))) throw new HttpError(403, "Only verified vendors can do this.");
+  return me;
+}
+// Verified vendors with their name, @ and photo. Banned accounts are left out.
+async function vendorProfiles(env, onlyIds) {
+  const vset = await vendorIds(env);
+  const ids = [...vset].filter((id) => !onlyIds || onlyIds.includes(id));
+  if (!ids.length) return [];
+  const profs = await query(env, "Profiles", { _owner: { $hasSome: ids } });
+  const names = profs.map((r) => String(r.username || "").toLowerCase()).filter(Boolean);
+  const banned = new Set();
+  if (names.length) for (const r of await query(env, "Moderation", { target: { $hasSome: names.map((u) => "u:" + u) } })) if (parse(r.data).banned) banned.add(String(r.target).slice(2));
+  const seen = new Set(), out = [];
+  for (const r of profs) {
+    const u = String(r.username || "");
+    if (!r._owner || !u || seen.has(r._owner) || banned.has(u.toLowerCase())) continue;
+    seen.add(r._owner);
+    out.push({ id: r._owner, username: u, name: String(r.displayName || u), avatar: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "" });
+  }
+  return out.sort((a, b) => a.name.localeCompare(b.name));
+}
 
 // ---------- account recovery and help ----------
 const USERNAME = /^[a-z0-9_.-]{3,24}$/;
@@ -288,14 +326,12 @@ function catsOf(v) {
 }
 // Vendors: an item stores the seller's account (member) ID. Their name, @ and photo are read
 // from their page every time, so renames and new photos show up in the shop on their own.
+// Only verified vendors count: an item whose seller isn't (or is no longer) a vendor shows no seller.
 async function vendorMap(env, products) {
   const ids = [...new Set(products.map((x) => x.vendor).filter(Boolean))];
   const map = {};
   if (!ids.length) return map;
-  for (const r of await query(env, "Profiles", { _owner: { $hasSome: ids } })) {
-    if (!r._owner || map[r._owner]) continue;
-    map[r._owner] = { username: String(r.username || ""), name: String(r.displayName || r.username || ""), avatar: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "" };
-  }
+  for (const v of await vendorProfiles(env, ids)) map[v.id] = { username: v.username, name: v.name, avatar: v.avatar };
   return map;
 }
 const vendorOf = (x, vmap) => (x.vendor && vmap[x.vendor] && vmap[x.vendor].username ? vmap[x.vendor] : null);
@@ -310,6 +346,40 @@ async function memberProduct(env, base, x, vmap) {
     soldOut: allOut, buyable: options.length ? options.some((o) => o.buyable) : !x.soldOut && canBuy(x),
     vendor: vendorOf(x, vmap || {}), options, gallery: await mediaList(env, base, x.image)
   };
+}
+// Turn what the editor sent into a product row (vendor and image refs are handled by the caller).
+function cleanProduct(x) {
+  const data = {
+    name: String(x.name || "").trim().slice(0, 80), price: Math.max(0, Math.round((+x.price || 0) * 100) / 100),
+    description: String(x.description || "").slice(0, 1000), image: "", category: catsOf(Array.isArray(x.categories) ? x.categories : x.category).join(", "),
+    buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
+    soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0,
+    variants: JSON.stringify(cleanVariants(x.variants))
+  };
+  const refs = (Array.isArray(x.mediaRefs) ? x.mediaRefs : refsOf(x.imageRef !== undefined ? x.imageRef : x.image))
+    .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);
+  data.image = refs.length > 1 ? JSON.stringify(refs) : refs[0] || "";
+  return { data, refs };
+}
+// Store an uploaded photo or video privately. Vendor uploads remember who sent them.
+async function storeUpload(req, env, base, owner) {
+  const type = (req.headers.get("Content-Type") || "").split(";")[0];
+  const isVideo = /^video\/(mp4|webm|quicktime)$/.test(type);
+  if (!isVideo && !/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new HttpError(400, "Upload a photo (JPG, PNG, WebP, GIF) or a video (MP4, WebM, MOV).");
+  const buf = await req.arrayBuffer();
+  const max = isVideo ? 24 : 5;
+  if (buf.byteLength > max * 1024 * 1024) throw new HttpError(400, (isVideo ? "Video" : "Image") + " too big (" + max + " MB max).");
+  const key = (isVideo ? "vid_" : "img_") + crypto.randomUUID().replace(/-/g, "");
+  await env.SHOP_IMAGES.put(key, buf, { metadata: { type } });
+  if (owner) await env.SHOP_IMAGES.put("own_" + key, owner);
+  return { ref: "kv:" + key, url: await signedImage(env, base, "kv:" + key), media: isVideo ? "video" : "image" };
+}
+// What a vendor sees of their own item: no Shopify IDs.
+async function vendorProduct(env, base, x, vmap) {
+  const o = await adminProduct(env, base, x, vmap);
+  delete o.shopifyVariantId; delete o._owner;
+  o.variants = o.variants.map(({ shopifyVariantId, ...v }) => v);
+  return o;
 }
 // What the admin sees: everything, plus a viewable image link.
 async function adminProduct(env, base, x, vmap) {
@@ -672,15 +742,12 @@ async function route(req, env, url) {
   }
   if (p === "/admin/image" && m === "POST") {
     await needAdmin(req, env);
-    const type = (req.headers.get("Content-Type") || "").split(";")[0];
-    const isVideo = /^video\/(mp4|webm|quicktime)$/.test(type);
-    if (!isVideo && !/^image\/(jpeg|png|webp|gif)$/.test(type)) throw new HttpError(400, "Upload a photo (JPG, PNG, WebP, GIF) or a video (MP4, WebM, MOV).");
-    const buf = await req.arrayBuffer();
-    const max = isVideo ? 24 : 5;
-    if (buf.byteLength > max * 1024 * 1024) throw new HttpError(400, (isVideo ? "Video" : "Image") + " too big (" + max + " MB max).");
-    const key = (isVideo ? "vid_" : "img_") + crypto.randomUUID().replace(/-/g, "");
-    await env.SHOP_IMAGES.put(key, buf, { metadata: { type } });
-    return { ref: "kv:" + key, url: await signedImage(env, base, "kv:" + key), media: isVideo ? "video" : "image" };
+    return storeUpload(req, env, base, "");
+  }
+  if (p === "/vendor/image" && m === "POST") {
+    const me = await needVendor(req, env);
+    if (!(await allow(env, "vimg_" + me.id, 80, 86400))) throw new HttpError(429, "That's a lot of uploads for one day. Try again tomorrow.");
+    return storeUpload(req, env, base, me.id);
   }
 
   const body = m === "POST" ? await req.json().catch(() => ({})) : {};
@@ -828,7 +895,11 @@ async function route(req, env, url) {
   }
 
   // Members: shop access and products.
-  if (p === "/shop/status" && m === "GET") { const me = await needMember(req); return { status: await accessStatus(env, me.id) }; }
+  if (p === "/shop/status" && m === "GET") {
+    const me = await needMember(req);
+    const status = await accessStatus(env, me.id);
+    return { status, vendor: status === "approved" && (await isVendor(env, me.id)) };
+  }
   // Notification settings for the person who's logged in.
   if (p === "/shop/notify" && (m === "GET" || m === "POST")) {
     const me = await needMember(req);
@@ -908,6 +979,58 @@ async function route(req, env, url) {
     else throw new HttpError(409, "This item isn't for sale yet.");
     await insert(env, "Checkouts", { member: me.id, username: await usernameOf(env, me.id), productId: x._id, productName: x.name + (v ? " (" + v.name + ")" : ""), kind }).catch(() => {});
     return { url };
+  }
+
+  // Verified vendors: add, change and remove their own items.
+  if (p.startsWith("/vendor/")) {
+    const me = await needVendor(req, env);
+    if (p === "/vendor/products" && m === "GET") {
+      const rows = await query(env, "Products", { vendor: me.id }, { sort: [{ fieldName: "sort", order: "ASC" }] });
+      const vmap = await vendorMap(env, rows);
+      return { items: await Promise.all(rows.map((x) => vendorProduct(env, base, x, vmap))) };
+    }
+    if (p === "/vendor/product" && m === "POST") {
+      const x = body.product || {};
+      const { data, refs } = cleanProduct(x);
+      if (!data.name) throw new HttpError(400, "Give it a name first.");
+      data.vendor = me.id;
+      let old = null;
+      if (x._id) {
+        old = (await query(env, "Products", { _id: String(x._id) }, { one: true }))[0];
+        if (!old || old.vendor !== me.id) throw new HttpError(404, "That item isn't yours.");
+        if (old.source) throw new HttpError(409, "This item updates on its own from a store. Ask the admin to change it.");
+        // Things only the admin sets stay as they were.
+        data.sort = +old.sort || 0;
+        data.shopifyVariantId = old.shopifyVariantId || "";
+        const oldVs = variantsOf(old);
+        data.variants = JSON.stringify(JSON.parse(data.variants).map((v) => Object.assign(v, { shopifyVariantId: (oldVs.find((o) => o.id === v.id) || {}).shopifyVariantId || "" })));
+      } else {
+        const mine = await query(env, "Products", { vendor: me.id });
+        if (mine.length >= 100) throw new HttpError(400, "You can have up to 100 items. Delete some to add more.");
+        if (!(await allow(env, "vprod_" + me.id, 30, 3600))) throw new HttpError(429, "You've added a lot of items this hour. Try again later.");
+        const top = (await query(env, "Products", {}, { sort: [{ fieldName: "sort", order: "DESC" }], one: true }))[0];
+        data.sort = top ? (+top.sort || 0) + 1 : 0;
+        data.shopifyVariantId = "";
+        data.variants = JSON.stringify(JSON.parse(data.variants).map((v) => Object.assign(v, { shopifyVariantId: "" })));
+      }
+      // Stored photos must be ones this vendor uploaded (or already on this item).
+      const oldRefs = refsOf(old && old.image);
+      for (const r of refs) if (r.startsWith("kv:") && !oldRefs.includes(r) && (await env.SHOP_IMAGES.get("own_" + r.slice(3))) !== me.id) throw new HttpError(400, "One of the photos couldn't be used. Upload it again.");
+      for (const r of oldRefs) if (r.startsWith("kv:") && !refs.includes(r)) { await env.SHOP_IMAGES.delete(r.slice(3)).catch(() => {}); await env.SHOP_IMAGES.delete("own_" + r.slice(3)).catch(() => {}); }
+      const saved = old ? await update(env, "Products", old._id, data) : await insert(env, "Products", data);
+      if (!data.hidden && !old) await queueEvent(env, { type: "new", name: data.name, price: data.price });
+      else if (!data.hidden && old && old.soldOut && !data.soldOut) await queueEvent(env, { type: "restock", name: data.name });
+      return { product: await vendorProduct(env, base, saved, await vendorMap(env, [saved])) };
+    }
+    const vp = p.match(/^\/vendor\/product\/([\w-]+)$/);
+    if (vp && m === "DELETE") {
+      const x = (await query(env, "Products", { _id: vp[1] }, { one: true }))[0];
+      if (!x || x.vendor !== me.id) throw new HttpError(404, "That item isn't yours.");
+      if (x.source) throw new HttpError(409, "This item comes from a watched store. Ask the admin to remove it.");
+      await remove(env, "Products", x._id);
+      for (const r of refsOf(x.image)) if (r.startsWith("kv:")) { await env.SHOP_IMAGES.delete(r.slice(3)).catch(() => {}); await env.SHOP_IMAGES.delete("own_" + r.slice(3)).catch(() => {}); }
+      return { ok: true };
+    }
   }
 
   // Admin only.
@@ -1006,17 +1129,17 @@ async function route(req, env, url) {
       const vmap = await vendorMap(env, products);
       return { items: await Promise.all(products.map((x) => adminProduct(env, base, x, vmap))) };
     }
-    // Every account that can be picked as a vendor (name, @, photo).
-    if (p === "/admin/vendors" && m === "GET") {
-      const rows = await query(env, "Profiles", {}, { pages: 50 });
-      const seen = new Set(), items = [];
-      for (const r of rows) {
-        if (!r._owner || !r.username || seen.has(r._owner)) continue;
-        seen.add(r._owner);
-        items.push({ id: r._owner, username: String(r.username), name: String(r.displayName || r.username), avatar: /^https:\/\//i.test(String(r.avatar || "")) ? String(r.avatar) : "" });
-      }
-      items.sort((a, b) => a.name.localeCompare(b.name));
-      return { items };
+    // Verified vendors only: these are the accounts that can be picked as a seller.
+    if (p === "/admin/vendors" && m === "GET") return { items: await vendorProfiles(env) };
+    // Make an account a verified vendor, or take it away.
+    if (p === "/admin/vendor" && m === "POST") {
+      const id = String(body.memberId || "");
+      if (!/^[\w-]{8,64}$/.test(id)) throw new HttpError(400, "Bad account.");
+      const prof = (await query(env, "Profiles", { _owner: id }, { one: true }))[0];
+      if (!prof) throw new HttpError(404, "That account has no page.");
+      if (body.on) await putMod(env, "v:" + id, { on: true, username: String(prof.username || ""), at: new Date().toISOString() });
+      else { const row = (await query(env, "Moderation", { target: "v:" + id }, { one: true }))[0]; if (row) await remove(env, "Moderation", row._id); }
+      return { ok: true, on: !!body.on };
     }
     // Notifications overview for the admin: who's signed up, whether sending is set up, what's waiting.
     if (p === "/admin/notify" && m === "GET") {
@@ -1063,17 +1186,8 @@ async function route(req, env, url) {
     }
     if (p === "/admin/product" && m === "POST") {
       const x = body.product || {};
-      const data = {
-        name: String(x.name || "").slice(0, 80), price: Math.max(0, Math.round((+x.price || 0) * 100) / 100),
-        description: String(x.description || "").slice(0, 1000), image: String(x.image || ""), category: catsOf(Array.isArray(x.categories) ? x.categories : x.category).join(", "),
-        buyUrl: /^https:\/\//i.test(String(x.buyUrl || "")) ? String(x.buyUrl) : "", shopifyVariantId: String(x.shopifyVariantId || "").replace(/[^\w:/]/g, "").slice(0, 80),
-        soldOut: !!x.soldOut, hidden: !!x.hidden, sort: +x.sort || 0,
-        variants: JSON.stringify(cleanVariants(x.variants)),
-        vendor: (() => { const v = String(x.vendorId !== undefined ? x.vendorId : typeof x.vendor === "string" ? x.vendor : ""); return /^[\w-]{3,64}$/.test(v) ? v : ""; })()
-      };
-      const refs = (Array.isArray(x.mediaRefs) ? x.mediaRefs : refsOf(x.imageRef !== undefined ? x.imageRef : x.image))
-        .map(String).filter((r) => /^kv:(img|vid)_[a-f0-9]{32}$/.test(r) || /^https:\/\//i.test(r)).slice(0, 10);
-      data.image = refs.length > 1 ? JSON.stringify(refs) : refs[0] || "";
+      const { data, refs } = cleanProduct(x);
+      data.vendor = (() => { const v = String(x.vendorId !== undefined ? x.vendorId : typeof x.vendor === "string" ? x.vendor : ""); return /^[\w-]{3,64}$/.test(v) ? v : ""; })();
       // Files dropped from the gallery are deleted from storage.
       let wasSold = false;
       if (x._id) {

@@ -72,7 +72,7 @@ export async function checkout(productId, variantId) {
 }
 
 // Shrink a picture in the browser (GIFs are kept as they are), then store it privately on the server.
-export async function uploadProductImage(file) {
+export async function uploadProductImage(file, path = "/admin/image") {
   let blob = file, type = file.type;
   if (type.startsWith("video/")) {
     if (file.size > 24 * 1024 * 1024) throw new Error("Video too big (24 MB max). Try a shorter clip.");
@@ -88,7 +88,7 @@ export async function uploadProductImage(file) {
     type = "image/webp";
   }
   const { accessToken } = await import("/js/wix/client.js");
-  const r = await fetch(API_BASE + "/admin/image", { method: "POST", headers: { "Content-Type": type, Authorization: await accessToken() }, body: blob });
+  const r = await fetch(API_BASE + path, { method: "POST", headers: { "Content-Type": type, Authorization: await accessToken() }, body: blob });
   const d = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(d.error || "Upload failed");
   return d; // { ref, url }

@@ -2,7 +2,7 @@ import "/js/visit.js?v=1";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { queryItems } from "/js/wix/items.js";
 import { esc, safeUrl, toast, PLATFORMS, COLLECTION, pageUrl, parseProfile, renderPage, wireScrollFade, FONT_LINK, FX, FRAMES, RINGS, PRESETS, FONTS, layoutOf } from "/js/lh.js?v=41";
-import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=9";
+import { loadProducts, saveProduct, deleteProduct, money, loadApplications, setAccess, uploadProductImage } from "/js/shopdata.js?v=10";
 import { uploadImage } from "/js/upload.js?v=13";
 import { API_BASE, api } from "/js/server.js?v=2";
 import { ADMIN_ID, loadModeration, saveModeration, loadReports, moderate } from "/js/mod.js?v=33";
@@ -42,6 +42,8 @@ function toAccounts(all) {
 const dismissed = () => new Set((mod.site && mod.site.dismissed) || []);
 const openReports = () => { const d = dismissed(); return reports.filter((r) => !d.has(r._id)); };
 const modOf = (u) => mod.users[u] || {};
+// Verified vendors: can sell in the shop and add their own items there.
+const isVend = (a) => !!(a && a.owner && mod.vendors && mod.vendors[a.owner] && mod.vendors[a.owner].on);
 
 function renderStats() {
   const now = Date.now();
@@ -58,6 +60,7 @@ function tagsFor(a) {
   if (a.owner === ADMIN_ID) t.push("<span>Admin</span>");
   if (m.banned) t.push('<span class="ban">Banned</span>');
   if (m.verified) t.push('<span class="ver">Verified</span>');
+  if (isVend(a)) t.push('<span class="ver">Vendor</span>');
   if (m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia) t.push("<span>Partly hidden</span>");
   const r = openReports().filter((x) => x.target === a.username).length;
   if (r) t.push('<span class="ban">' + r + (r > 1 ? " reports" : " report") + "</span>");
@@ -90,6 +93,10 @@ function accountBody(a) {
     + '<div><p class="sec">Style</p><div class="meta">' + style + "</div></div>"
     + '<div><p class="sec">Visibility</p><div class="group">' + tg("verified", "Verified badge", m.verified) + tg("hideAvatar", "Hide picture", m.hideAvatar)
     + tg("hideBio", "Hide bio", m.hideBio) + tg("hideLinks", "Hide links", m.hideLinks) + tg("hideMedia", "Hide video and music", m.hideMedia) + "</div></div>"
+    + (API_BASE ? '<div><p class="sec">Shop vendor</p><p class="hint" style="margin:-4px 0 8px">' + (isVend(a)
+        ? "Verified vendor. They can get into the shop, add and change their own items there, and show as a seller."
+        : "Not a vendor. Make them a verified vendor to let them add items to the shop and show as a seller.") + "</p>"
+      + (isVend(a) ? '<button type="button" class="btn sm ghost" data-act="vendor-off">Remove vendor</button>' : '<button type="button" class="btn sm" data-act="vendor-on">Make verified vendor</button>') + "</div>" : "")
     + '<div class="two"><div class="field"><label>Private note</label><input class="inp" data-f="note" maxlength="300" placeholder="Only visible here" value="' + esc(m.note || "") + '"></div>'
     + (me ? "" : '<div class="field"><label>Ban reason</label><input class="inp" data-f="reason" maxlength="200" placeholder="Shown to them if banned" value="' + esc(m.reason || "") + '"></div>') + "</div>"
     + '<div class="actions"><button type="button" class="btn sm" data-act="save">Save</button>'
@@ -127,6 +134,7 @@ function renderAccounts() {
     if (f === "new") return now - new Date(a.created) < WEEK;
     if (f === "banned") return m.banned;
     if (f === "verified") return m.verified;
+    if (f === "vendors") return isVend(a);
     if (f === "limited") return m.hideAvatar || m.hideBio || m.hideLinks || m.hideMedia;
     if (f === "reported") return repT.has(a.username);
     return true;
@@ -175,6 +183,21 @@ $("list").addEventListener("click", async (e) => {
   }
   const b = e.target.closest("[data-act]");
   if (!b) return;
+  if (b.dataset.act === "vendor-on" || b.dataset.act === "vendor-off") {
+    const acct = accounts.find((x) => x.username === u), on = b.dataset.act === "vendor-on";
+    if (!acct) return;
+    if (!on && !confirm("Remove @" + u + " as a vendor? Their items stay in the shop but won't show them as the seller, and they can't change them anymore.")) return;
+    b.disabled = true;
+    try {
+      await api("/admin/vendor", { method: "POST", auth: true, body: { memberId: acct.owner, on } });
+      mod.vendors = mod.vendors || {};
+      if (on) mod.vendors[acct.owner] = { on: true, username: u }; else delete mod.vendors[acct.owner];
+      vendorOpts = null;
+      toast(on ? "@" + u + " is now a verified vendor." : "@" + u + " is no longer a vendor.");
+    } catch (err) { toast("Couldn't change it: " + (err && err.message ? err.message : "error")); }
+    renderAccounts();
+    return;
+  }
   if (b.dataset.act === "delete") {
     const acct = accounts.find((x) => x.username === u);
     if (!acct || !confirm("Permanently delete @" + u + "? Their page and login are removed for good. This can't be undone.")) return;
@@ -296,9 +319,9 @@ function editorHtml(p) {
     + '<div class="field"><label for="pPrice">Price ($)</label><input class="inp" id="pPrice" type="number" min="0" step="0.01" inputmode="decimal" value="' + esc(p.price ?? "") + '"></div>'
     + '<div class="field"><label for="pCat">Categories</label><input class="inp" id="pCat" maxlength="200" placeholder="e.g. Hoodies, Merch" value="' + esc((p.categories || [p.category]).filter(Boolean).join(", ")) + '"></div></div>'
     + '<div class="field"><label for="pVend">Vendor</label><select class="inp" id="pVend"><option value="">No vendor</option>'
-    + accounts.filter((a) => a.owner && a.username).slice().sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username))
+    + accounts.filter((a) => a.owner && a.username && (isVend(a) || a.owner === p.vendorId)).slice().sort((a, b) => (a.name || a.username).localeCompare(b.name || b.username))
       .map((a) => '<option value="' + esc(a.owner) + '"' + (a.owner === p.vendorId ? " selected" : "") + ">" + esc(a.name || a.username) + " (@" + esc(a.username) + ")</option>").join("")
-    + '</select><p class="hint">The account selling this. Their name and photo show on the item.</p></div>'
+    + '</select><p class="hint">Only verified vendors are listed (make one in Accounts). Their name and photo show on the item.</p></div>'
     + '<div class="field"><label for="pDesc">Description</label><textarea class="inp" id="pDesc" maxlength="1000">' + esc(p.description || "") + "</textarea></div>"
     + '<div class="field"><label for="pShop">Shopify variant ID (optional)</label><input class="inp" id="pShop" inputmode="numeric" placeholder="Used once Shopify is connected" value="' + esc(p.shopifyVariantId || "") + '"></div>'
     + '<div class="field"><label for="pBuy">Checkout link (optional, private)</label><input class="inp" id="pBuy" placeholder="Stripe or PayPal link. Only approved members are sent here." value="' + esc(p.buyUrl || "") + '"></div>'

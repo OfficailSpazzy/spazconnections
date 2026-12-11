@@ -1,13 +1,16 @@
-import { mountSession } from "/js/session.js?v=12";
+import { mountSession } from "/js/session.js?v=13";
 import { subscribeMember, getMemberState } from "/js/wix/member-store.js";
 import { esc, safeUrl, profileByOwner, pageUrl } from "/js/lh.js?v=41";
-import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=9";
+import { loadProducts, money, accessStatus, applyForAccess, checkout, saveProduct, deleteProduct, uploadProductImage } from "/js/shopdata.js?v=10";
 import { ADMIN_ID } from "/js/mod.js?v=33";
 import { api } from "/js/server.js?v=2";
 
 mountSession(document.getElementById("session"));
 const grid = document.getElementById("grid"), chips = document.getElementById("chips");
 let items = [], cat = "All", isAdmin = false, editMode = false, vendorList = null;
+// Verified vendors get a "My items" view where they add and change their own items.
+let isVendor = false, mine = [];
+const vendorMode = () => isVendor && !isAdmin && editMode;
 // Options (colors, sizes…). Members get them ready-made from the server; the admin builds them from the saved list.
 function optionsOf(p) {
   if (Array.isArray(p.options)) return p.options;
@@ -40,7 +43,7 @@ function img(p) {
   return mediaHtml(g[0], p.name) + (g.length > 1 ? '<span class="count" aria-label="' + g.length + ' photos and videos">' + g.length + "</span>" : "");
 }
 function badge(p) {
-  if (isAdmin && editMode && p.hidden) return '<span class="badge out">Hidden</span>';
+  if (editMode && p.hidden) return '<span class="badge out">Hidden</span>';
   if (allSoldOut(p)) return '<span class="badge out">Sold out</span>';
   if (!forSale(p)) return '<span class="badge">Coming soon</span>';
   return "";
@@ -82,7 +85,7 @@ function vendors() {
   }
   return [...m.values()].sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
 }
-const visible = () => items.filter((p) => editMode || !p.hidden);
+const visible = () => (vendorMode() ? mine : items).filter((p) => editMode || !p.hidden);
 function categories() {
   const counts = new Map();
   for (const p of visible()) for (const c of catsOf(p)) counts.set(c, (counts.get(c) || 0) + 1);
@@ -137,12 +140,18 @@ function render() {
     ? '<div class="grid">' + list.map((p) => card(p)).join("") + add + "</div>"
     : filtering ? '<div class="empty"><h2>No matches</h2><p>Try another category, vendor or search.</p><button type="button" class="btn sm ghost" data-clear="1">Clear filters</button></div>'
     : '<div class="empty"><h2>Opening soon</h2><p>Nothing here yet. Check back later.</p></div>';
+  if (vendorMode() && !list.length && !filtering) grid.innerHTML = '<div class="grid">' + add + "</div>";
   renderBar();
 }
 function renderBar() {
   const bar = document.getElementById("adminBar");
-  if (!isAdmin) { bar.hidden = true; return; }
+  if (!isAdmin && !isVendor) { bar.hidden = true; return; }
   bar.hidden = false;
+  if (!isAdmin) {
+    bar.innerHTML = '<div class="seg"><button type="button" data-mode="view" aria-selected="' + !editMode + '">Shop</button><button type="button" data-mode="edit" aria-selected="' + editMode + '">My items' + (mine.length ? " (" + mine.length + ")" : "") + "</button></div>";
+    document.getElementById("shopSub").textContent = editMode ? "You're a verified vendor. Add items or tap one to change it." : "Members only.";
+    return;
+  }
   bar.innerHTML = '<div class="seg"><button type="button" data-mode="edit" aria-selected="' + editMode + '">Edit</button><button type="button" data-mode="view" aria-selected="' + !editMode + '">Customer view</button></div>';
   document.getElementById("shopSub").textContent = editMode ? "Tap an item to change it." : "What approved members see.";
 }
@@ -216,7 +225,7 @@ grid.addEventListener("click", (e) => {
   const b = e.target.closest(".prod");
   if (!b) return;
   if (b.dataset.add) return openEditor(null);
-  const p = items.find((x) => x._id === b.dataset.id);
+  const p = (vendorMode() ? mine : items).find((x) => x._id === b.dataset.id);
   if (editMode) openEditor(p); else openProduct(p);
 });
 document.getElementById("adminBar").addEventListener("click", (e) => {
@@ -275,6 +284,7 @@ function manageCategories() {
 // ---- Admin: edit right on the shop page
 function openEditor(orig) {
   const isNew = !orig;
+  const asVendor = vendorMode();
   const d = Object.assign({ name: "", price: "", category: "", description: "", buyUrl: "", shopifyVariantId: "", soldOut: false, hidden: false }, orig || {});
   // Gallery being edited: each entry knows its stored reference and a viewable link.
   const refs = Array.isArray(d.mediaRefs) ? d.mediaRefs : [];
@@ -290,7 +300,7 @@ function openEditor(orig) {
     + '<div class="ed-left"><p class="ed-label">Preview</p><div class="ed-card"></div>'
     + '<p class="ed-label">Photos &amp; videos <span class="ed-n"></span></p><div class="ed-strip"></div><input id="eImg" type="file" accept="image/*,video/mp4,video/webm,video/quicktime" multiple hidden>'
     + '<p class="hint">First one shows on the shop. Up to 10. Videos up to 24 MB.</p><p class="ed-status" aria-live="polite"></p>'
-    + (isNew ? "" : '<div class="ed-move"><span class="ed-label">Spot in the shop</span><button type="button" class="btn sm ghost" data-ed="left" aria-label="Move earlier">←</button><button type="button" class="btn sm ghost" data-ed="right" aria-label="Move later">→</button></div>')
+    + (isNew || asVendor ? "" : '<div class="ed-move"><span class="ed-label">Spot in the shop</span><button type="button" class="btn sm ghost" data-ed="left" aria-label="Move earlier">←</button><button type="button" class="btn sm ghost" data-ed="right" aria-label="Move later">→</button></div>')
     + '</div><form class="ed-form" novalidate><h2>' + (isNew ? "New item" : "Edit item") + "</h2>"
     + '<details class="ed-sec" data-sec="details" open><summary>Details<span class="v"></span></summary><div class="ed-in">'
     + '<div class="field"><label for="eName">Name</label><input class="inp" id="eName" maxlength="80" required placeholder="e.g. Spaz Hoodie"></div>'
@@ -299,7 +309,7 @@ function openEditor(orig) {
     + '<div class="field ed-cats"><label for="eCat">Categories</label><div class="ed-tags"></div>'
     + '<div class="ed-catadd"><input class="inp" id="eCat" maxlength="30" placeholder="Type a category, e.g. Hoodies" enterkeyhint="done" autocomplete="off"><button type="button" class="btn sm ghost" data-ct="add">Add</button></div>'
     + '<div class="ed-sugg"></div></div>'
-    + '<div class="field"><label for="eVend">Vendor</label><select class="inp" id="eVend"><option value="">No vendor</option></select><p class="hint">Who sells this. Their account name and photo show on the item.</p></div>'
+    + (asVendor ? "" : '<div class="field"><label for="eVend">Vendor</label><select class="inp" id="eVend"><option value="">No vendor</option></select><p class="hint">Only verified vendors are listed. Their account name and photo show on the item.</p></div>')
     + '<div class="field"><label for="eDesc">Description</label><textarea class="inp" id="eDesc" maxlength="1000" placeholder="Sizes, materials, what\'s included…"></textarea></div>'
     + "</div></details>"
     + '<details class="ed-sec" data-sec="opts"' + ((d.variants || []).length ? " open" : "") + '><summary>Options <span class="hint">colors, sizes…</span><span class="v"></span></summary><div class="ed-in">'
@@ -307,7 +317,7 @@ function openEditor(orig) {
     + '<p class="hint">Leave an option\'s price empty to use the item price. Each option can have its own photo and checkout.</p></div></div></details>'
     + '<details class="ed-sec" data-sec="buy"' + (isNew ? " open" : "") + '><summary>Checkout<span class="v"></span></summary><div class="ed-in">'
     + '<div class="field"><label for="eBuy">Checkout link (private)</label><input class="inp" id="eBuy" placeholder="https://buy.stripe.com/…" autocapitalize="none"><p class="hint">Only sent to approved members when they tap Buy now.</p></div>'
-    + '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div></div></details>'
+    + (asVendor ? '<input type="hidden" id="eShop">' : '<div class="field"><label for="eShop">Shopify variant ID</label><input class="inp" id="eShop" inputmode="numeric" placeholder="Used once Shopify is connected"></div>') + "</div></details>"
     + '<details class="ed-sec" data-sec="vis"><summary>Visibility<span class="v"></span></summary><div class="ed-in">'
     + '<div class="toggles"><label>Sold out<input type="checkbox" id="eSold"></label><label>Hide from shop<input type="checkbox" id="eHide"></label></div></div></details>'
     + '<p class="ed-err" aria-live="polite"></p>'
@@ -325,9 +335,9 @@ function openEditor(orig) {
     sel.innerHTML = '<option value="">No vendor</option>' + cur + list.map((a) => '<option value="' + esc(a.id) + '">' + esc(a.name) + (a.name.toLowerCase() !== a.username.toLowerCase() ? " (@" + esc(a.username) + ")" : "") + "</option>").join("");
     sel.value = d.vendorId;
   };
-  fillVendors(vendorList || []);
-  if (!vendorList) api("/admin/vendors", { auth: true }).then((r) => { vendorList = r.items || []; if (m.isConnected) fillVendors(vendorList); }).catch(() => {});
-  $e("eVend").addEventListener("change", () => {
+  if (!asVendor) fillVendors(vendorList || []);
+  if (!asVendor && !vendorList) api("/admin/vendors", { auth: true }).then((r) => { vendorList = r.items || []; if (m.isConnected) fillVendors(vendorList); }).catch(() => {});
+  if (!asVendor) $e("eVend").addEventListener("change", () => {
     d.vendorId = $e("eVend").value;
     const a = (vendorList || []).find((x) => x.id === d.vendorId);
     d.vendor = a ? { username: a.username, name: a.name, avatar: a.avatar } : null;
@@ -344,7 +354,7 @@ function openEditor(orig) {
       + '<label class="vsold"><input type="checkbox" data-vf="soldOut"' + (v.soldOut ? " checked" : "") + "> Sold out</label>"
       + '<div class="vbtns">' + (i ? '<button type="button" data-v="up" aria-label="Move up">↑</button>' : "") + (i < d.variants.length - 1 ? '<button type="button" data-v="down" aria-label="Move down">↓</button>' : "") + '<button type="button" data-v="del" aria-label="Remove option">✕</button></div>'
       + '<details class="vmore"' + (v.buyUrl || v.shopifyVariantId ? " open" : "") + '><summary>Checkout for this option</summary>'
-      + '<input class="inp" data-vf="shopifyVariantId" inputmode="numeric" placeholder="Shopify variant ID" value="' + esc(v.shopifyVariantId || "") + '">'
+      + (asVendor ? "" : '<input class="inp" data-vf="shopifyVariantId" inputmode="numeric" placeholder="Shopify variant ID" value="' + esc(v.shopifyVariantId || "") + '">')
       + '<input class="inp" data-vf="buyUrl" placeholder="Checkout link (https://…)" autocapitalize="none" value="' + esc(v.buyUrl || "") + '"></details></div>').join("");
   };
   drawVariants();
@@ -431,7 +441,7 @@ function openEditor(orig) {
     for (const file of files) {
       n++;
       status.textContent = "Uploading " + n + " of " + files.length + (file.type.startsWith("video/") ? " (videos take a bit)…" : "…");
-      try { const up = await uploadProductImage(file); d.gallery.push({ url: up.url, type: up.media || "image", ref: up.ref }); preview(); }
+      try { const up = await uploadProductImage(file, asVendor ? "/vendor/image" : undefined); d.gallery.push({ url: up.url, type: up.media || "image", ref: up.ref }); preview(); }
       catch (x) { status.textContent = file.name + ": " + ((x && x.message) || "upload failed"); return; }
     }
     status.textContent = "";
@@ -464,7 +474,11 @@ function openEditor(orig) {
     if (a === "delete") {
       if (!confirm("Delete " + (d.name || "this item") + " from the shop? This can't be undone.")) return;
       b.disabled = true;
-      try { await deleteProduct(d._id); items = items.filter((x) => x._id !== d._id); render(); close(true); }
+      try {
+        if (asVendor) { await api("/vendor/product/" + encodeURIComponent(d._id), { method: "DELETE", auth: true }); mine = mine.filter((x) => x._id !== d._id); }
+        else await deleteProduct(d._id);
+        items = items.filter((x) => x._id !== d._id); render(); close(true);
+      }
       catch (x) { err.textContent = "Couldn't delete: " + ((x && x.message) || "error"); b.disabled = false; }
     }
   });
@@ -482,6 +496,15 @@ function openEditor(orig) {
     try {
       const body = Object.assign({}, d, { mediaRefs: d.gallery.map((g) => g.ref) });
       delete body.gallery; delete body.image; delete body.imageRef;
+      if (asVendor) {
+        delete body.vendor; delete body.vendorId; delete body.shopifyVariantId;
+        const saved = (await api("/vendor/product", { method: "POST", auth: true, body: { product: body } })).product;
+        const i = mine.findIndex((x) => x._id === saved._id);
+        if (i >= 0) mine[i] = saved; else mine.push(saved);
+        loadProducts().then((list) => { items = list; }).catch(() => {});
+        render(); close(true);
+        return;
+      }
       const saved = await saveProduct(body);
       const i = items.findIndex((x) => x._id === saved._id);
       if (i >= 0) items[i] = saved; else items.push(saved);
@@ -637,10 +660,13 @@ async function boot(s) {
   started = true;
   if (!s.member) { showGate("out"); return; }
   try {
-    const [status, prof] = await Promise.all([accessStatus(s.member.id), profileByOwner(s.member.id).catch(() => null)]);
+    const [st, prof] = await Promise.all([api("/shop/status", { auth: true }), profileByOwner(s.member.id).catch(() => null)]);
+    const status = s.member.id === ADMIN_ID ? "approved" : st.status;
     if (status !== "approved") { showGate(status, (prof && prof.username) || s.member.nickname || ""); return; }
     isAdmin = s.member.id === ADMIN_ID;
-    editMode = isAdmin;
+    isVendor = !!st.vendor;
+    if (isVendor && !isAdmin) mine = (await api("/vendor/products", { auth: true })).items || [];
+    editMode = isAdmin || (isVendor && new URLSearchParams(location.search).get("mine") === "1");
     items = isAdmin ? (await api("/admin/products", { auth: true })).items : await loadProducts();
     render();
     api("/shop/notice", { auth: true }).then((d) => showNotice(d.notice)).catch(() => {});
