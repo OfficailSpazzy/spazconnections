@@ -84,17 +84,18 @@ async function modRows(env, targets) {
   return query(env, "Moderation", filter);
 }
 function modShape(rows) {
-  const out = { site: {}, users: {}, access: {}, rows: {} };
+  const out = { site: {}, users: {}, access: {}, shop: {}, rows: {} };
   for (const r of rows) {
     out.rows[r.target] = { _id: r._id };
     if (r.target === "site") out.site = parse(r.data);
     else if (String(r.target).startsWith("u:")) out.users[r.target.slice(2)] = parse(r.data);
     else if (String(r.target).startsWith("a:")) out.access[r.target.slice(2)] = parse(r.data);
+    else if (r.target === "shop") out.shop = parse(r.data);
   }
   return out;
 }
 async function putMod(env, target, data) {
-  const kind = target === "site" ? "site" : target.startsWith("a:") ? "access" : "user";
+  const kind = target === "site" ? "site" : target === "shop" ? "shop" : target.startsWith("a:") ? "access" : "user";
   const existing = (await query(env, "Moderation", { target }, { one: true }))[0];
   const row = { kind, target, data: JSON.stringify(data) };
   return existing ? update(env, "Moderation", existing._id, row) : insert(env, "Moderation", row);
@@ -727,6 +728,16 @@ async function route(req, env, url) {
     const vmap = await vendorMap(env, shown);
     return { items: await Promise.all(shown.map((x) => memberProduct(env, base, x, vmap))) };
   }
+  // The shop notice (bar or pop-up), for approved members, only when it's turned on.
+  if (p === "/shop/notice" && m === "GET") {
+    const me = await needMember(req);
+    if ((await accessStatus(env, me.id)) !== "approved") throw new HttpError(403, "Not approved for the shop.");
+    const row = (await query(env, "Moderation", { target: "shop" }, { one: true }))[0];
+    const n = row ? parse(row.data).notice : null;
+    const STY = ["info", "success", "warn", "danger"], DIS = ["banner", "popup", "both"];
+    return { notice: n && n.on && (n.title || n.message) ? { id: String(n.id || ""), style: STY.includes(n.style) ? n.style : "info", display: DIS.includes(n.display) ? n.display : "banner",
+      title: String(n.title || "").slice(0, 80), message: String(n.message || "").slice(0, 800), link: /^https:\/\//i.test(String(n.link || "")) ? String(n.link) : "", linkText: String(n.linkText || "").slice(0, 40) } : null };
+  }
   // Checkout: only approved members, only for products that are for sale. Every attempt is logged.
   if (p === "/shop/checkout" && m === "POST") {
     const me = await needMember(req);
@@ -860,6 +871,21 @@ async function route(req, env, url) {
       items.sort((a, b) => a.name.localeCompare(b.name));
       return { items };
     }
+    // Purge: delete many products at once (all, only from watched stores, only sold out, or only hidden).
+    if (p === "/admin/products/purge" && m === "POST") {
+      if (body.confirm !== "PURGE") throw new HttpError(400, "Type PURGE to confirm.");
+      const which = ["all", "watched", "manual", "soldout", "hidden"].includes(body.which) ? body.which : "";
+      if (!which) throw new HttpError(400, "Pick what to purge.");
+      const all = await query(env, "Products", {});
+      const pick = all.filter((x) => which === "all" || (which === "watched" && x.source) || (which === "manual" && !x.source) || (which === "soldout" && x.soldOut) || (which === "hidden" && x.hidden));
+      for (let i = 0; i < pick.length; i += 100) await wix(env, "POST", "/wix-data/v2/bulk/items/remove", { dataCollectionId: "Products", dataItemIds: pick.slice(i, i + 100).map((x) => x._id) });
+      let files = 0;
+      for (const x of pick) for (const r of refsOf(x.image)) if (r.startsWith("kv:")) { await env.SHOP_IMAGES.delete(r.slice(3)).catch(() => {}); files++; }
+      // Stop watching stores too, so they don't add everything back on the next check.
+      let stores = 0;
+      if (body.stopWatching) { const srcs = await query(env, "Sources", {}); for (const s2 of srcs) await remove(env, "Sources", s2._id); stores = srcs.length; }
+      return { removed: pick.length, files, stores };
+    }
     if (p === "/admin/products/order" && m === "POST") {
       const ids = Array.isArray(body.ids) ? body.ids.map(String).slice(0, 500) : [];
       const all = await query(env, "Products", {});
@@ -871,7 +897,7 @@ async function route(req, env, url) {
     }
     if (p === "/admin/moderation" && m === "POST") {
       const target = String(body.target || "");
-      if (!/^(site|u:[a-z0-9._-]{1,40}|a:[\w-]{8,64})$/.test(target)) throw new HttpError(400, "Bad target.");
+      if (!/^(site|shop|u:[a-z0-9._-]{1,40}|a:[\w-]{8,64})$/.test(target)) throw new HttpError(400, "Bad target.");
       return { row: await putMod(env, target, body.data || {}) };
     }
     if (p === "/admin/product" && m === "POST") {

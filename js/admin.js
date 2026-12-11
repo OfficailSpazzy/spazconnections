@@ -480,6 +480,7 @@ function switchTab(t) {
   for (const k of ["accounts", "reports", "shop", "help", "visitors", "site"]) $("tab-" + k).hidden = k !== t;
   if (t === "visitors" && !visitData) loadVisitors();
   if (t === "shop" && !vendorOpts) loadSources();
+  if (t === "shop") { renderNotice(); updatePurge(); }
 }
 document.querySelectorAll(".seg [data-t]").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.t)));
 for (const id of ["q", "filter", "sort"]) $(id).addEventListener("input", renderAccounts);
@@ -684,4 +685,65 @@ $("sources").addEventListener("change", async (e) => {
     if (kind === "vendor" || kind === "sold") await refreshProducts();
   } catch (err) { toast("Couldn't save: " + (err.message || "error")); }
   await loadSources();
+});
+
+// ---- Shop notice (bar and/or pop-up in the shop) and purge.
+const NT_ICON = { info: "ℹ️", success: "✅", warn: "⚠️", danger: "⛔" };
+function noticeDraft() {
+  return { on: $("ntOn").checked, style: $("ntStyle").value, display: $("ntDisplay").value, title: $("ntTitle").value.trim(), message: $("ntMsg").value.trim(), link: $("ntLink").value.trim(), linkText: $("ntLinkText").value.trim() };
+}
+function drawNoticePreview() {
+  const n = noticeDraft();
+  $("ntPreview").innerHTML = n.title || n.message
+    ? '<div class="notice-bar ' + esc(n.style) + '"><span aria-hidden="true">' + NT_ICON[n.style] + "</span><div>" + (n.title ? "<b>" + esc(n.title) + "</b>" : "") + (n.message ? "<p>" + esc(n.message) + "</p>" : "") + (safeUrl(n.link) ? '<a href="' + esc(safeUrl(n.link)) + '" target="_blank" rel="noopener">' + esc(n.linkText || "Learn more") + " →</a>" : "") + "</div></div>"
+      + (n.on ? "" : '<p class="hint" style="margin-top:6px">Off: nobody sees it until you turn it on and save.</p>')
+    : '<p class="hint">Write a title or message to see it here.</p>';
+}
+function renderNotice() {
+  const n = ((mod.shop || {}).notice) || {};
+  $("ntOn").checked = !!n.on; $("ntStyle").value = n.style || "info"; $("ntDisplay").value = n.display || "banner";
+  $("ntTitle").value = n.title || ""; $("ntMsg").value = n.message || ""; $("ntLink").value = n.link || ""; $("ntLinkText").value = n.linkText || "";
+  drawNoticePreview();
+}
+for (const id of ["ntOn", "ntStyle", "ntDisplay", "ntTitle", "ntMsg", "ntLink", "ntLinkText"]) $(id).addEventListener("input", drawNoticePreview);
+$("ntSave").addEventListener("click", async () => {
+  const n = noticeDraft();
+  if (n.link && !/^https:\/\//i.test(n.link)) { toast("The button link has to start with https://"); return; }
+  if (n.on && !n.title && !n.message) { toast("Add a title or message first."); return; }
+  const prev = (mod.shop || {}).notice || {};
+  const changed = ["style", "display", "title", "message", "link", "linkText"].some((k) => (prev[k] || "") !== (n[k] || ""));
+  // A new id makes the pop-up show again for people who already closed the old one.
+  n.id = changed || !prev.id ? Date.now().toString(36) : prev.id;
+  $("ntSave").disabled = true;
+  try {
+    const cur = Object.assign({}, mod.shop || {}, { notice: n });
+    mod.rows.shop = await saveModeration("shop", cur, mod.rows.shop);
+    mod.shop = cur;
+    toast(n.on ? "Notice saved. It's showing in the shop." : "Notice saved (turned off).");
+  } catch (err) { toast("Couldn't save: " + (err && err.message ? err.message : "error")); }
+  $("ntSave").disabled = false;
+});
+const PURGE_LABEL = { all: "everything", watched: "items from watched stores", manual: "items you added yourself", soldout: "sold-out items", hidden: "hidden items" };
+function purgePick(which) {
+  return products.filter((x) => which === "all" || (which === "watched" && x.source) || (which === "manual" && !x.source) || (which === "soldout" && x.soldOut) || (which === "hidden" && x.hidden));
+}
+function updatePurge() {
+  const which = $("pgWhich").value, n = which ? purgePick(which).length : 0;
+  $("pgCount").textContent = which ? n + (n === 1 ? " item" : " items") + " will be deleted." : "";
+  $("pgStopWrap").hidden = !(which === "all" || which === "watched");
+  $("pgGo").disabled = !which || !n || $("pgConfirm").value.trim().toUpperCase() !== "PURGE";
+}
+for (const id of ["pgWhich", "pgConfirm"]) $(id).addEventListener("input", updatePurge);
+$("pgGo").addEventListener("click", async () => {
+  const which = $("pgWhich").value, n = purgePick(which).length;
+  if (!confirm("Delete " + n + " " + PURGE_LABEL[which] + " from the shop? This can't be undone.")) return;
+  $("pgGo").disabled = true;
+  try {
+    const r = await api("/admin/products/purge", { method: "POST", auth: true, body: { which, confirm: "PURGE", stopWatching: !$("pgStopWrap").hidden && $("pgStop").checked } });
+    toast("Deleted " + r.removed + (r.removed === 1 ? " item" : " items") + (r.stores ? " and stopped watching " + r.stores + (r.stores === 1 ? " store" : " stores") : "") + ".");
+    $("pgConfirm").value = ""; $("pgWhich").value = ""; $("pgStop").checked = false;
+    await refreshProducts();
+    if (r.stores) await loadSources();
+  } catch (err) { toast("Couldn't purge: " + (err && err.message ? err.message : "error")); }
+  updatePurge();
 });

@@ -155,6 +155,17 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
 .src.paused{opacity:.6}
 .ptag{display:inline-block;font-size:11px;font-weight:600;padding:2px 7px;border-radius:999px;background:var(--line2);color:var(--ink2);margin-left:6px;vertical-align:1px}
 @media (max-width:640px){.src-add{grid-template-columns:1fr 1fr}.src-add #srcUrl,.src-add #srcSold{grid-column:1/-1}.src-add #srcAdd{grid-column:1/-1}.src{grid-template-columns:1fr}.src .src-btns{justify-content:flex-start}}
+.nt-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media (max-width:640px){.nt-grid{grid-template-columns:1fr}}
+.notice-bar{display:flex;gap:10px;align-items:flex-start;padding:12px 14px;border-radius:var(--r-sm);border:1px solid;font-size:14px}
+.notice-bar b{display:block;margin-bottom:2px}
+.notice-bar p{margin:0;white-space:pre-line}
+.notice-bar a{display:inline-block;margin-top:8px;font-weight:600}
+.notice-bar.info{background:#eff6ff;border-color:#bfdbfe;color:#1e3a8a}
+.notice-bar.success{background:#f0fdf4;border-color:#bbf7d0;color:#14532d}
+.notice-bar.warn{background:#fffbeb;border-color:#fde68a;color:#78350f}
+.notice-bar.danger{background:#fef2f2;border-color:#fecaca;color:#7f1d1d}
+.danger-zone{border:1.5px solid #fecaca!important;background:#fffafa!important;margin-top:28px}
 </style>
 </head>
 <body>
@@ -189,6 +200,23 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
   <section id="tab-shop" hidden>
     <div class="block"><p class="sec">Access requests</p><div id="apps"></div></div>
     <div class="block"><p class="sec">Approved members <span class="cnt" id="okN"></span></p><div id="approved"></div></div>
+    <div class="block"><p class="sec">Shop notice</p>
+      <p class="hint" style="margin:-4px 0 10px">A message for people in the shop, like a warning, a sale or a delay. It shows as a bar at the top of the shop, a pop-up, or both. A pop-up shows once per person until you change the notice.</p>
+      <div class="group" style="margin-bottom:12px"><label>Show the notice<input type="checkbox" id="ntOn"></label></div>
+      <div class="nt-grid">
+        <div class="field"><label for="ntStyle">Type</label><select class="inp" id="ntStyle"><option value="info">ℹ️ Info (blue)</option><option value="success">✅ Good news (green)</option><option value="warn">⚠️ Warning (yellow)</option><option value="danger">⛔ Important (red)</option></select></div>
+        <div class="field"><label for="ntDisplay">Show as</label><select class="inp" id="ntDisplay"><option value="banner">Bar at the top</option><option value="popup">Pop-up</option><option value="both">Bar and pop-up</option></select></div>
+      </div>
+      <div class="field"><label for="ntTitle">Title</label><input class="inp" id="ntTitle" maxlength="80" placeholder="e.g. Shipping is delayed"></div>
+      <div class="field"><label for="ntMsg">Message</label><textarea class="inp" id="ntMsg" maxlength="800" placeholder="Tell people what's going on"></textarea></div>
+      <div class="nt-grid">
+        <div class="field"><label for="ntLink">Button link (optional)</label><input class="inp" id="ntLink" placeholder="https://…" inputmode="url" autocapitalize="none"></div>
+        <div class="field"><label for="ntLinkText">Button text</label><input class="inp" id="ntLinkText" maxlength="40" placeholder="Learn more"></div>
+      </div>
+      <p class="sec" style="margin-top:6px">Preview</p>
+      <div id="ntPreview"></div>
+      <div class="actions" style="margin-top:12px"><button type="button" class="btn sm" id="ntSave">Save notice</button></div>
+    </div>
     <div class="block"><p class="sec">Watched stores <span class="cnt" id="srcN"></span></p>
       <p class="hint" style="margin:-4px 0 10px">Paste a store's link and its products are added to the shop automatically. Every 30 minutes prices and stock update, new items are added and sold ones are marked. Everything from a store goes to the vendor you pick. Works with Shopify, WooCommerce and most stores that publish product details for Google. Only watch stores you have permission to resell from.</p>
       <div class="src-add">
@@ -206,6 +234,15 @@ textarea.inp{height:auto;min-height:88px;padding:11px 14px;resize:vertical;font:
     <div id="prodEdit"></div>
     <div id="prods"></div>
     <div class="block" style="margin-top:28px"><p class="sec">Recent checkouts <span class="cnt" id="coN"></span></p><p class="hint" style="margin:-4px 0 10px">Each time an approved member taps Buy now. Payment happens at checkout, so check Stripe, PayPal or Shopify for completed orders.</p><div id="checkouts"></div></div>
+    <div class="block danger-zone"><p class="sec">Purge the shop</p>
+      <p class="hint" style="margin:-4px 0 10px">Delete many items at once. This can't be undone, and uploaded photos and videos are deleted too.</p>
+      <div class="field"><label for="pgWhich">What to delete</label><select class="inp" id="pgWhich">
+        <option value="">Pick one…</option><option value="all">Everything in the shop</option><option value="watched">Only items from watched stores</option><option value="manual">Only items I added myself</option><option value="soldout">Only sold-out items</option><option value="hidden">Only hidden items</option>
+      </select><p class="hint" id="pgCount"></p></div>
+      <div class="group" id="pgStopWrap"><label>Also stop watching all stores (so they don't add items back)<input type="checkbox" id="pgStop"></label></div>
+      <div class="field" style="margin-top:10px"><label for="pgConfirm">Type PURGE to confirm</label><input class="inp" id="pgConfirm" autocapitalize="characters" autocomplete="off" placeholder="PURGE"></div>
+      <div class="actions"><button type="button" class="btn sm warn" id="pgGo" disabled>Purge</button></div>
+    </div>
   </section>
   <section id="tab-help" hidden>
     <div class="rep-tools"><label class="check"><input type="checkbox" id="helpAll"> Show finished</label></div>

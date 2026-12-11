@@ -539,6 +539,36 @@ function showGate(state, username) {
   }
 }
 
+// Shop notice from the admin: a bar above the shop and/or a pop-up (shown once until the notice changes).
+const NT_ICON = { info: "ℹ️", success: "✅", warn: "⚠️", danger: "⛔" };
+function noticeInner(n) {
+  return "<div>" + (n.title ? "<b>" + esc(n.title) + "</b>" : "") + (n.message ? "<p>" + esc(n.message) + "</p>" : "")
+    + (n.link && /^https:\/\//i.test(n.link) ? '<a href="' + esc(n.link) + '" target="_blank" rel="noopener">' + esc(n.linkText || "Learn more") + " →</a>" : "") + "</div>";
+}
+function showNotice(n) {
+  document.querySelectorAll(".shop-notice,.notice-pop").forEach((x) => x.remove());
+  if (!n) return;
+  if (n.display === "banner" || n.display === "both") {
+    const bar = document.createElement("div");
+    bar.className = "shop-notice " + n.style;
+    bar.setAttribute("role", n.style === "danger" || n.style === "warn" ? "alert" : "status");
+    bar.innerHTML = '<span class="ic" aria-hidden="true">' + NT_ICON[n.style] + "</span>" + noticeInner(n);
+    const head = document.querySelector("main .head");
+    if (head) head.after(bar);
+  }
+  let seen = "";
+  try { seen = localStorage.getItem("sc_shop_notice") || ""; } catch {}
+  if ((n.display === "popup" || n.display === "both") && seen !== n.id) {
+    const m = document.createElement("div");
+    m.className = "notice-pop";
+    m.innerHTML = '<div class="np-card ' + n.style + '" role="dialog" aria-modal="true"><div class="np-ic" aria-hidden="true">' + NT_ICON[n.style] + "</div>" + noticeInner(n) + '<button type="button" class="btn np-ok">Got it</button></div>';
+    const close = () => { m.remove(); try { localStorage.setItem("sc_shop_notice", n.id); } catch {} };
+    m.addEventListener("click", (e) => { if (e.target === m || e.target.closest(".np-ok")) close(); });
+    document.body.appendChild(m);
+    m.querySelector(".np-ok").focus();
+  }
+}
+
 let started = false;
 async function boot(s) {
   if (started || s.loading) return;
@@ -551,6 +581,7 @@ async function boot(s) {
     editMode = isAdmin;
     items = isAdmin ? (await api("/admin/products", { auth: true })).items : await loadProducts();
     render();
+    api("/shop/notice", { auth: true }).then((d) => showNotice(d.notice)).catch(() => {});
   } catch {
     grid.innerHTML = '<div class="empty"><h2>Couldn\'t load the shop</h2><p>Check your connection and refresh.</p></div>';
   }
